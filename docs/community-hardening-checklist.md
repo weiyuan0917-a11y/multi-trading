@@ -10,6 +10,11 @@
 Community 只能研究、回测、生成订单意图与执行模拟成交。它不包含真实券商
 凭证、交易适配器、真实下单/撤单入口、Pro 授权、支付或客户安装包构建链路。
 
+Community 也不发布任何开发者或客户的本地身份数据。公开仓库和其发布产物中
+不得出现 `data/accounts/`、`data/owners/`、`data/auth/`、`data/user_env/`，或将
+开发 owner、邮箱、角色、套餐、管理员标记编译进前端。客户 Pro 构建应在构建时
+隔离这些本地配置，并在交付前扫描产物；这套构建逻辑留在私有 Pro 环境。
+
 Pro 保留闭源 Setup、签名授权和实盘执行。Community 的任何分支即使修改自身
 代码，也不能取得 Pro 的券商凭证、私有授权或官方执行服务能力。
 
@@ -62,6 +67,8 @@ Community MCP 的工具清单必须在测试中断言不包含任何真实执行
 
 - `scripts/build_customer_installer.ps1`、`build_customer_installer.bat` 及所有发布/安装器产物。
 - 客户端 EXE、ISS、`dist/`、`build/`、支付二维码、许可证私钥与客户许可证。
+- 开发者或客户的账户、owner、登录会话、API Key、`data/accounts/`、
+  `data/owners/`、`data/auth/`、`data/user_env/` 及其导出文件。
 - 所有真实券商环境变量说明，例如 `LONGPORT_APP_SECRET`、`FUTU_OPEND_*`。
 - 所有 L3 实盘确认、实盘 Worker 启停、订单和账户凭证文档。
 

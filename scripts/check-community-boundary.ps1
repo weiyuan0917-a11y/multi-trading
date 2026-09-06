@@ -31,6 +31,10 @@ $proOnlyPaths = @(
     @{ Path = "installer_customer_go"; Category = "Pro 安装器" },
     @{ Path = "scripts/build_customer_installer.ps1"; Category = "客户安装构建" },
     @{ Path = "build_customer_installer.bat"; Category = "客户安装构建" },
+    @{ Path = "data/accounts"; Category = "本地账户数据"; FilesOnly = $true },
+    @{ Path = "data/owners"; Category = "本地 owner 数据"; FilesOnly = $true },
+    @{ Path = "data/auth"; Category = "本地登录与授权数据"; FilesOnly = $true },
+    @{ Path = "data/user_env"; Category = "本地用户配置"; FilesOnly = $true },
     @{ Path = "Backend.spec"; Category = "闭源后端打包" },
     @{ Path = "CustomerLauncher.spec"; Category = "闭源启动器打包" },
     @{ Path = "MultiTradingLauncher.spec"; Category = "闭源启动器打包" }
@@ -78,7 +82,11 @@ function Is-ScannableFile($File) {
 $pathFindings = @()
 foreach ($rule in $proOnlyPaths) {
     $candidate = Join-Path $Root $rule.Path
-    if (Test-Path -LiteralPath $candidate) {
+    $exists = Test-Path -LiteralPath $candidate
+    if ($exists -and $rule.FilesOnly -and (Test-Path -LiteralPath $candidate -PathType Container)) {
+        $exists = @(Get-ChildItem -LiteralPath $candidate -Recurse -File -Force -ErrorAction SilentlyContinue).Count -gt 0
+    }
+    if ($exists) {
         $pathFindings += [PSCustomObject]@{
             Category = $rule.Category
             Path = $rule.Path
