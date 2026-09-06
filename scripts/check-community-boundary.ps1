@@ -1,49 +1,59 @@
 [CmdletBinding()]
 param(
-    [string]$Root = (Split-Path -Parent $PSScriptRoot),
+    [string]$Root = "",
     [switch]$Strict
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($Root)) {
+    $Root = if ([string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+        (Get-Location).Path
+    } else {
+        Split-Path -Parent $PSScriptRoot
+    }
+}
 $Root = (Resolve-Path -LiteralPath $Root).Path
 
 $proOnlyPaths = @(
-    @{ Path = "api/brokers"; Category = "真实券商适配器" },
-    @{ Path = "api/services/account_registry.py"; Category = "账户注册" },
-    @{ Path = "api/services/broker_context.py"; Category = "券商上下文" },
-    @{ Path = "api/services/broker_client_service.py"; Category = "券商客户端" },
-    @{ Path = "api/services/credential_vault.py"; Category = "凭证保管" },
-    @{ Path = "api/services/trade_permissions.py"; Category = "实盘权限" },
-    @{ Path = "api/routers/options_trade.py"; Category = "真实交易路由" },
-    @{ Path = "api/routers/setup.py"; Category = "券商 Setup 路由" },
-    @{ Path = "api/routers/license.py"; Category = "Pro 授权路由" },
-    @{ Path = "mcp_server/broker_mcp_server.py"; Category = "券商 MCP" },
-    @{ Path = "mcp_server/longport_mcp_server.py"; Category = "券商 MCP" },
-    @{ Path = "mcp_server/options_service.py"; Category = "期权订单服务" },
-    @{ Path = "frontend/app/setup"; Category = "券商凭证 UI" },
-    @{ Path = "frontend/app/trade"; Category = "真实交易 UI" },
-    @{ Path = "frontend/app/options"; Category = "期权交易 UI" },
-    @{ Path = "frontend/app/billing"; Category = "付费 UI" },
-    @{ Path = "frontend/app/admin"; Category = "Pro 管理 UI" },
-    @{ Path = "frontend/convex"; Category = "商业授权服务" },
-    @{ Path = "launcher_customer_go"; Category = "Pro 启动器" },
-    @{ Path = "launcher_customer_native"; Category = "Pro 启动器" },
-    @{ Path = "installer_customer_go"; Category = "Pro 安装器" },
-    @{ Path = "scripts/build_customer_installer.ps1"; Category = "客户安装构建" },
-    @{ Path = "build_customer_installer.bat"; Category = "客户安装构建" },
-    @{ Path = "data/accounts"; Category = "本地账户数据"; FilesOnly = $true },
-    @{ Path = "data/owners"; Category = "本地 owner 数据"; FilesOnly = $true },
-    @{ Path = "data/auth"; Category = "本地登录与授权数据"; FilesOnly = $true },
-    @{ Path = "data/user_env"; Category = "本地用户配置"; FilesOnly = $true },
-    @{ Path = "Backend.spec"; Category = "闭源后端打包" },
-    @{ Path = "CustomerLauncher.spec"; Category = "闭源启动器打包" },
-    @{ Path = "MultiTradingLauncher.spec"; Category = "闭源启动器打包" }
+    @{ Path = "api/brokers"; Category = "broker adapters" },
+    @{ Path = "api/services/account_registry.py"; Category = "account registry" },
+    @{ Path = "api/services/broker_context.py"; Category = "broker context" },
+    @{ Path = "api/services/broker_client_service.py"; Category = "broker client" },
+    @{ Path = "api/services/credential_vault.py"; Category = "credential vault" },
+    @{ Path = "api/services/trade_permissions.py"; Category = "live permissions" },
+    @{ Path = "api/routers/options_trade.py"; Category = "live trade route" },
+    @{ Path = "api/routers/setup.py"; Category = "broker setup route" },
+    @{ Path = "api/routers/license.py"; Category = "Pro license route" },
+    @{ Path = "mcp_server/broker_mcp_server.py"; Category = "broker MCP" },
+    @{ Path = "mcp_server/longport_mcp_server.py"; Category = "broker MCP" },
+    @{ Path = "mcp_server/options_service.py"; Category = "options order service" },
+    @{ Path = "frontend/app/setup"; Category = "broker credential UI" },
+    @{ Path = "frontend/app/trade"; Category = "live trade UI" },
+    @{ Path = "frontend/app/options"; Category = "options trade UI" },
+    @{ Path = "frontend/app/billing"; Category = "billing UI" },
+    @{ Path = "frontend/app/admin"; Category = "Pro admin UI" },
+    @{ Path = "frontend/convex"; Category = "commercial service" },
+    @{ Path = "launcher_customer_go"; Category = "Pro launcher" },
+    @{ Path = "launcher_customer_native"; Category = "Pro launcher" },
+    @{ Path = "installer_customer_go"; Category = "Pro installer" },
+    @{ Path = "scripts/build_customer_installer.ps1"; Category = "customer build" },
+    @{ Path = "build_customer_installer.bat"; Category = "customer build" },
+    @{ Path = "data/accounts"; Category = "local account data"; FilesOnly = $true },
+    @{ Path = "data/owners"; Category = "local owner data"; FilesOnly = $true },
+    @{ Path = "data/auth"; Category = "local auth data"; FilesOnly = $true },
+    @{ Path = "data/user_env"; Category = "local user config"; FilesOnly = $true },
+    @{ Path = "Backend.spec"; Category = "closed backend build" },
+    @{ Path = "CustomerLauncher.spec"; Category = "closed launcher build" },
+    @{ Path = "MultiTradingLauncher.spec"; Category = "closed launcher build" }
 )
 
 $forbiddenMarkers = @(
     "submit_stock_order",
+    "TradeContext(",
     "LONGPORT_APP_SECRET",
     "LONGPORT_ACCESS_TOKEN",
+    "LONGBRIDGE_APP_SECRET",
+    "LONGBRIDGE_ACCESS_TOKEN",
     "FUTU_OPEND_",
     "TIGER_PRIVATE_KEY",
     "FSOPENAPI_CLIENT_PRIVATE_KEY",

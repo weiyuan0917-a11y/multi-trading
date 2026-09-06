@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from api.community import ExecutionIntent, PAPER_BROKER, option_research, quote_snapshot, simple_backtest, utc_now
+from api.market_data import provider_status
 
 app = FastAPI(title="MultiTrading Community API", version="1.0.0-community")
 
@@ -36,6 +37,11 @@ def market_quote(symbol: str) -> dict[str, object]:
         return quote_snapshot(symbol)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/market/provider")
+def market_provider() -> dict[str, object]:
+    return provider_status()
 
 
 @app.get("/research/options/{symbol}")

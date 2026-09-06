@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from api.market_data import MarketDataProviderError, configured_quote
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -97,17 +99,30 @@ def quote_snapshot(symbol: str) -> dict[str, object]:
     normalized = symbol.strip().upper()
     if not normalized:
         raise ValueError("symbol is required")
+    try:
+        configured = configured_quote(normalized)
+        if configured is not None:
+            return configured
+    except MarketDataProviderError as exc:
+        fallback_error = str(exc)
+    else:
+        fallback_error = None
     # Deterministic fallback gives research and tests a usable offline response.
     seed = sum(ord(char) for char in normalized)
     last = round(20 + (seed % 800) + ((seed % 37) / 100), 2)
-    return {
+    snapshot: dict[str, object] = {
         "symbol": normalized,
         "last": last,
         "currency": "USD",
         "source": "community_synthetic_quote",
         "delayed": True,
+        "read_only": True,
         "as_of": utc_now(),
     }
+    if fallback_error:
+        snapshot["provider_status"] = "fallback"
+        snapshot["provider_error"] = fallback_error
+    return snapshot
 
 
 def option_research(symbol: str, spot: float | None = None) -> dict[str, object]:

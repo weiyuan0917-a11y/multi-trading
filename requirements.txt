@@ -6,3 +6,4 @@ pydantic>=2,<3
 numpy>=1.26
 pandas>=2.2
 requests>=2.32
+longbridge>=4.0.5,<5

@@ -2,9 +2,15 @@
 
 The repository root is the Community edition. It ships research, backtests,
 strategy experiments, `ExecutionIntent`, Paper execution and a research-only
-MCP server. It deliberately contains no broker SDK, broker adapter, credential
+MCP server. It deliberately contains no brokerage trade adapter, credential
 store, real-account endpoint, subscription system, customer installer or real
 order/cancel implementation.
+
+Community may optionally use Longbridge's OAuth `QuoteContext` as a
+user-configured, read-only market-data source. The code must not import a
+trade context or expose account, position, order, cancel, or credential APIs.
+Its OAuth client ID is local configuration; OAuth tokens remain in the SDK's
+per-user token store outside this repository and must never be committed.
 
 Community accepts only `paper` and `rehearsal` execution modes. Its in-memory
 Paper broker has no external adapter interface. A fork may change its own code,

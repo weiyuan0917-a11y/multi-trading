@@ -6,7 +6,7 @@
 
 [下载 Pro 版本 Setup.exe / Download the Pro Setup.exe](https://github.com/weiyuan0917-a11y/multi-trading/releases/tag/V1.0.206)
 
-MultiTrading Community 是 MultiTrading 的公开研究版。它面向股票与期权研究、策略实验、历史回测和模拟交易学习，所有执行能力都限制在本地 Paper 或 Rehearsal 模式。仓库不包含券商连接、券商凭证、真实账户接口、真实下单/撤单、商业授权服务或客户安装器构建链路。
+MultiTrading Community 是 MultiTrading 的公开研究版。它面向股票与期权研究、策略实验、历史回测和模拟交易学习，所有执行能力都限制在本地 Paper 或 Rehearsal 模式。仓库不包含券商交易连接、账户凭证、真实账户接口、真实下单/撤单、商业授权服务或客户安装器构建链路；行情研究可选择用户自有的只读 Longbridge OAuth 配置。
 
 Pro 版本是单独交付的闭源客户端。上面的 Release 提供 Pro 客户端 `Setup.exe`，支持 Windows 10 及以上版本直接一键下载安装。Pro 安装包不是由本 Community 源码构建，也不随本仓库发布。
 
@@ -15,8 +15,9 @@ Pro 版本是单独交付的闭源客户端。上面的 Release 提供 Pro 客�
 ### 股票与行情研究
 
 - 使用统一的股票标的格式进行行情快照查询。
-- 提供可重复的离线合成行情，便于开发、测试和示例运行；返回结果明确标记为延迟研究数据。
-- 研究代码与 UI 均不读取账户余额、真实持仓或券商密钥。
+- 默认提供可重复的离线合成行情，便于开发、测试和示例运行；返回结果明确标记为延迟研究数据。
+- 可选接入用户自行注册的 Longbridge OAuth 行情连接。Community 只创建 `QuoteContext` 读取行情，不创建交易上下文，也不提供账户、持仓、订单或撤单接口。
+- Longbridge 标的需带市场后缀，例如 `AAPL.US`、`700.HK`。行情权限以用户自己的 Longbridge OpenAPI 权限为准。
 
 ### 期权研究
 
@@ -42,6 +43,7 @@ Pro 版本是单独交付的闭源客户端。上面的 Release 提供 Pro 客�
 `mcp_server/community_mcp_server.py` 提供研究型 MCP 工具：
 
 - `market_quote`：股票研究行情快照。
+- `market_provider_status`：查看本机行情源是否已配置；不返回任何凭证。
 - `option_research`：期权链和 Greeks 研究数据。
 - `research_backtest`：历史价格序列回测。
 - `create_execution_intent`：生成非执行性的订单意图。
@@ -55,7 +57,8 @@ Community MCP 不注册账户连接、凭证读取、真实持仓查询、真实
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | `GET` | `/health` | 查看服务状态、版本和允许的执行模式 |
-| `GET` | `/market/quote/{symbol}` | 查询股票研究行情快照 |
+| `GET` | `/market/provider` | 查看只读行情源的本机配置状态，不暴露凭证 |
+| `GET` | `/market/quote/{symbol}` | 查询股票研究行情快照；可选使用 Longbridge，例如 `AAPL.US` |
 | `GET` | `/research/options/{symbol}` | 查询期权链与 Greeks 研究示例 |
 | `POST` | `/research/backtest` | 运行价格序列回测 |
 | `POST` | `/research/execution-intents` | 生成 `ExecutionIntent`，不执行订单 |
@@ -66,7 +69,7 @@ Community MCP 不注册账户连接、凭证读取、真实持仓查询、真实
 
 | 能力 | Community（本仓库） | Pro（独立闭源客户端） |
 | --- | --- | --- |
-| 股票研究 | 公开研究接口、离线合成行情 | 按授权提供完整客户端能力和数据连接 |
+| 股票研究 | 公开研究接口、离线合成行情；可选使用用户自有 Longbridge OAuth 行情 | 按授权提供完整客户端能力和数据连接 |
 | 期权研究 | 期权链、Greeks、定价与策略实验 | 在商业客户端中提供扩展的数据和工作流 |
 | 回测 | 本地历史价格回测和结果摘要 | 商业版扩展能力以交付版本为准 |
 | 自动交易 | 信号、风控、`ExecutionIntent` | 按授权提供完整交易工作流 |
@@ -90,6 +93,19 @@ npm run dev
 ```
 
 API 默认地址为 `http://127.0.0.1:8010`，本地 UI 默认地址为 `http://127.0.0.1:3010`。
+
+### 可选：连接 Longbridge 只读行情
+
+Community 默认不需要任何券商配置。需要自己的 Longbridge 行情用于研究时，复制 `.env.example` 的以下两项到本机未提交的环境配置，并填入自己注册的 OAuth public client ID：
+
+```powershell
+$env:MARKET_DATA_PROVIDER = "longbridge"
+$env:LONGBRIDGE_OAUTH_CLIENT_ID = "your-own-oauth-client-id"
+python -m pip install -r requirements.txt
+./scripts/connect-longbridge.ps1
+```
+
+首次连接会打开 Longbridge 的 OAuth 授权页；SDK 将 OAuth token 保存在当前 Windows 用户配置目录之外的仓库位置。连接完成后可调用 `/market/provider` 查看状态，并以 `AAPL.US`、`700.HK` 等带市场后缀的代码查询 `/market/quote/{symbol}`。不要将 token、App Secret、旧式 API Key 或 `.env` 提交到 Git。即使接入行情，Community 仍只读行情，订单仍只会进入本地 Paper / Rehearsal 模拟器。
 
 启动研究型 MCP：
 
@@ -124,7 +140,7 @@ Copyright 2026 Multi-Trading contributors. Community 源码以 [Apache License 2
 
 ## English
 
-MultiTrading Community is the public research edition of MultiTrading. It is built for stock and options research, strategy experiments, historical backtests, and simulated trading. Every execution path is limited to local Paper or Rehearsal mode. This repository contains no broker connection, broker credential, live-account endpoint, real order/cancel implementation, commercial licensing service, or customer installer build chain.
+MultiTrading Community is the public research edition of MultiTrading. It is built for stock and options research, strategy experiments, historical backtests, and simulated trading. Every execution path is limited to local Paper or Rehearsal mode. This repository contains no brokerage trade connection, account credential, live-account endpoint, real order/cancel implementation, commercial licensing service, or customer installer build chain; market-data research can optionally use a user's own read-only Longbridge OAuth configuration.
 
 The Pro edition is delivered as a separate closed-source client. The Release link above provides the Pro `Setup.exe`, which supports Windows 10 and later and can be installed with a one-click setup flow. The installer is not built from this Community repository and is not included here.
 
@@ -133,8 +149,9 @@ The Pro edition is delivered as a separate closed-source client. The Release lin
 **Stock and market research**
 
 - Query normalized stock symbols through a small research API.
-- Use deterministic offline synthetic quotes for development, tests, and examples; responses are marked as delayed research data.
-- Research code and the UI never read account balances, live positions, or broker secrets.
+- Use deterministic offline synthetic quotes by default for development, tests, and examples; responses are marked as delayed research data.
+- Optionally use a user-registered Longbridge OAuth quote connection. Community creates only a `QuoteContext`; it has no trade context and exposes no account, position, order, or cancel operation.
+- Longbridge symbols require a market suffix, such as `AAPL.US` and `700.HK`. Quote access depends on the user's own Longbridge OpenAPI permissions.
 
 **Options research**
 
@@ -157,7 +174,7 @@ The Pro edition is delivered as a separate closed-source client. The Release lin
 
 **Community MCP**
 
-`mcp_server/community_mcp_server.py` exposes research-only tools: `market_quote`, `option_research`, `research_backtest`, `create_execution_intent`, `paper_submit_order`, and `paper_account`.
+`mcp_server/community_mcp_server.py` exposes research-only tools: `market_quote`, `market_provider_status`, `option_research`, `research_backtest`, `create_execution_intent`, `paper_submit_order`, and `paper_account`. Provider status never returns a credential.
 
 It does not register account connections, credential reads, live position queries, real order/cancel tools, live workers, or paid licensing tools.
 
@@ -165,7 +182,7 @@ It does not register account connections, credential reads, live position querie
 
 | Capability | Community (this repository) | Pro (separate closed-source client) |
 | --- | --- | --- |
-| Stock research | Public APIs and offline synthetic quotes | Full client capabilities and data connections under a license |
+| Stock research | Public APIs, offline synthetic quotes, and optional user-owned Longbridge OAuth quotes | Full client capabilities and data connections under a license |
 | Options research | Chains, Greeks, pricing, and strategy experiments | Extended data and workflows in the commercial client |
 | Backtesting | Local historical-price backtests and summaries | Commercial extensions depend on the delivered build |
 | Automated trading | Signals, risk calculations, and `ExecutionIntent` | Complete trading workflow under the applicable authorization |
@@ -189,6 +206,19 @@ npm run dev
 ```
 
 The API runs at `http://127.0.0.1:8010` and the local UI at `http://127.0.0.1:3010` by default. Use the MCP configuration shown above to start the research-only server.
+
+### Optional: Connect Longbridge read-only quotes
+
+Community needs no broker configuration by default. To use your own Longbridge market-data permission for research, keep these settings only in your local, untracked environment and provide the client ID of an OAuth public client that you registered:
+
+```powershell
+$env:MARKET_DATA_PROVIDER = "longbridge"
+$env:LONGBRIDGE_OAUTH_CLIENT_ID = "your-own-oauth-client-id"
+python -m pip install -r requirements.txt
+./scripts/connect-longbridge.ps1
+```
+
+The first connection opens Longbridge's OAuth authorization page. The SDK keeps its OAuth token in the current Windows user's configuration area, outside the repository. Afterward, inspect `/market/provider` and request `/market/quote/{symbol}` using a market-qualified symbol such as `AAPL.US` or `700.HK`. Never commit a token, App Secret, legacy API key, or `.env` file. This connection remains quote-only; Community orders still go only to the local Paper / Rehearsal simulator.
 
 ### Release checks
 

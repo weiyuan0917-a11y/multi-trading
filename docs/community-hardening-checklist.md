@@ -22,6 +22,9 @@ Pro 保留闭源 Setup、签名授权和实盘执行。Community 的任何分支
 
 - 股票与期权的公共行情、历史 K 线、期权链、Greeks、筛选、策略研究、
   回测、模拟定价、指标、报告与审计。
+- 用户自行配置的只读 Longbridge OAuth 行情连接：仅可创建 QuoteContext 读取
+  行情，代码不得创建 TradeContext，也不得暴露账户、持仓、订单、撤单或凭证
+  工具。OAuth client ID 和 token 只保留在用户本机，token 不得写入仓库。
 - 自动交易的信号生成、风控计算、`ExecutionIntent` 数据协议。
 - `PaperExecutionProvider`、本地模拟资金/仓位/订单/手续费模型。
 - 独立的 Community MCP：只开放 L1/L2 的行情、股票与期权研究、回测、
@@ -69,7 +72,9 @@ Community MCP 的工具清单必须在测试中断言不包含任何真实执行
 - 客户端 EXE、ISS、`dist/`、`build/`、支付二维码、许可证私钥与客户许可证。
 - 开发者或客户的账户、owner、登录会话、API Key、`data/accounts/`、
   `data/owners/`、`data/auth/`、`data/user_env/` 及其导出文件。
-- 所有真实券商环境变量说明，例如 `LONGPORT_APP_SECRET`、`FUTU_OPEND_*`。
+- 所有真实券商环境变量说明，例如 `LONGPORT_APP_SECRET`、`FUTU_OPEND_*`；
+  唯一例外是无密钥的 `LONGBRIDGE_OAUTH_CLIENT_ID` 配置说明，它只用于本机
+  只读行情 OAuth 授权，不能附带 token、App Secret 或 TradeContext。
 - 所有 L3 实盘确认、实盘 Worker 启停、订单和账户凭证文档。
 
 ## 实施顺序

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from api.community import ExecutionIntent, PAPER_BROKER, option_research, quote_snapshot, simple_backtest, utc_now
+from api.market_data import provider_status
 
 COMMUNITY_TOOL_NAMES = (
     "market_quote",
+    "market_provider_status",
     "option_research",
     "research_backtest",
     "create_execution_intent",
@@ -19,6 +21,10 @@ def list_community_tools() -> tuple[str, ...]:
 
 def market_quote(symbol: str) -> dict[str, object]:
     return quote_snapshot(symbol)
+
+
+def market_provider_status() -> dict[str, object]:
+    return provider_status()
 
 
 def option_research_tool(symbol: str) -> dict[str, object]:
@@ -51,6 +57,7 @@ def main() -> None:
 
     server = FastMCP("multitrading-community")
     server.tool()(market_quote)
+    server.tool()(market_provider_status)
     server.tool(name="option_research")(option_research_tool)
     server.tool()(research_backtest)
     server.tool()(create_execution_intent)
