@@ -4,7 +4,7 @@
 
 # MultiTrading Community
 
-[下载 Pro 版本 Setup.exe / Download the Pro Setup.exe](https://github.com/weiyuan0917-a11y/multi-trading/releases/tag/V1.0.206)
+[下载 Pro 版本 MultiTradingSetup.exe / Download the Pro MultiTradingSetup.exe](https://github.com/weiyuan0917-a11y/multi-trading/releases/tag/V1.0.213)
 
 MultiTrading Community 是 MultiTrading 的公开研究版。它面向股票与期权研究、策略实验、历史回测和模拟交易学习，所有执行能力都限制在本地 Paper 或 Rehearsal 模式。仓库不包含券商交易连接、账户凭证、真实账户接口、真实下单/撤单、商业授权服务或客户安装器构建链路；行情研究可选择用户自有的只读 Longbridge OAuth 配置。
 
