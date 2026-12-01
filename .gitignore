@@ -11,6 +11,10 @@
 *.token
 
 # Local user and runtime state
+/data/**
+!/data/**/
+!/data/**/.gitkeep
+!/data/**/*.example.json
 data/user_env/
 data/accounts/
 data/auth/
@@ -66,5 +70,33 @@ backups/
 tmp/
 *.spec.bak
 
-# Private Pro extension workspace
-/pro/
+
+# Local account/provider configuration and generated runtime state
+.secrets/
+.secrets
+frontend/.next*/
+frontend/.convex/
+frontend/.convex-*/
+frontend/public/payments/
+**/*payment*qr*
+**/*wechat*qr*
+**/*alipay*qr*
+**/*wise*qr*
+api/auto_trader_config.json
+api/auto_trader_config.backups.json
+mcp_server/notification_config.json
+mcp_server/mcp_config.json
+mcp_server/risk_config.json
+config/fee_schedule.json
+
+# Customer delivery and signed release artifacts
+/installer_customer_go/
+/launcher_customer_go/
+/launcher_customer_native/
+/dist_customer/
+/build_customer/
+*.iss
+*.exe
+*.msi
+**/*customer*installer*.*
+**/*installer*customer*.*

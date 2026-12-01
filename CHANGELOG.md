@@ -1,12 +1,7 @@
 # Changelog
 
-## Community 1.0.0
+## 2026-12-01
 
-- Published the research-only Community edition.
-- Added stock and option research examples, price-series backtests, and local
-  Paper execution.
-- Added the `ExecutionIntent` contract and a research-only Community MCP server.
-- Removed broker adapters, credentials, Pro authorization, billing, customer
-  launchers, installer build files, and live execution routes from this tree.
-
-See `docs/community-hardening-checklist.md` for the release boundary and gate.
+- Expanded the public repository to include the self-hosted trading application, broker connectors, account configuration, automated workers, and live trading routes.
+- Kept local account data, credential values, generated artifacts, customer installer assets, and excluded commercial-service modules out of the source tree.
+- Added a release gate for excluded paths, local data, installer artifacts, and common credential patterns.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 默认小生产：127.0.0.1、无 --reload；传 --dev 为开发（0.0.0.0 + --reload）
+# 默认小生产：127.0.0.1、无 --reload；传 --dev 启用热重载，仍只监听本机
 # 参数由 scripts/run_api.py + backend_uvicorn_spec.py 统一生成
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

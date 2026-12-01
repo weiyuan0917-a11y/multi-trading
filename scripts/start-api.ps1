@@ -2,7 +2,7 @@
 
 .SYNOPSIS
 
-  启动 FastAPI：默认「小生产」—— 无 --reload，监听 127.0.0.1；加 -Dev 为本地开发（0.0.0.0 + --reload）。
+  启动 FastAPI：仅监听本机回环地址；加 -Dev 开发模式会启用 --reload，但仍只监听本机。
 
   实际参数由 scripts/run_api.py + 仓库根 backend_uvicorn_spec.py 统一生成。
 

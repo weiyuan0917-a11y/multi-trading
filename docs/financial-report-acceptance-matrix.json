@@ -34,6 +34,96 @@
       "forbidden": [
         "Fabricated industry routing, investor-relations provenance, consensus surprise, or named analyst views."
       ]
+    },
+    {
+      "id": "fundamental-point-in-time-availability",
+      "dimensions": ["period", "evidence", "rendering"],
+      "required": [
+        "Normalized financial snapshots retain report as-of, filing date, available-from boundary, field provenance, and provider unit or currency context.",
+        "A historical decision can use metrics only when their available-from boundary is no later than the decision timestamp; missing availability remains explicitly unavailable."
+      ],
+      "forbidden": [
+        "Using a later filing, amendment, share count, valuation, or reporting period in an earlier decision without an explicit point-in-time availability boundary."
+      ]
+    },
+    {
+      "id": "qqq-daily-session-clock",
+      "dimensions": ["period", "evidence"],
+      "required": ["Daily QQQ studies use New York session dates, holidays, DST and early closes; archives wait until the close plus twenty minutes.", "Features use completed bars and contracts known at the observation time."],
+      "forbidden": ["Future bars, next-session daily closes or future contract availability influencing entry features or contract selection."]
+    },
+    {
+      "id": "qqq-daily-quote-outcome-basis",
+      "dimensions": ["evidence", "rendering"],
+      "required": ["Fixed one-contract windows use recorded ask/bid, explicit costs and selected-contract path coverage.", "Rejected, losing, missing and unavailable windows remain in the report; overlapping window results are labeled research estimates."],
+      "forbidden": ["Replacing missing bid/ask with last or theoretical prices, selecting contracts using future profits, or summing overlapping windows into a strategy daily return."]
+    },
+    {
+      "id": "qqq-daily-confirmed-executions",
+      "dimensions": ["evidence", "rendering"],
+      "required": ["Actual outcomes use confirmed same-owner/account/contract fills; cumulative reconciliation snapshots are deduplicated.", "Missing fees leave net PnL null; missing execution history remains unverified rather than a confirmed no-trade day."],
+      "forbidden": ["Order submissions or limit prices presented as fills, unknown sells invented as short openings, missing fees treated as zero, or cross-account FIFO matching."]
+    },
+    {
+      "id": "qqq-daily-immutable-owner-archives",
+      "dimensions": ["evidence", "rendering"],
+      "required": ["Archives preserve source hashes, event-recorded strategy versions and immutable content revisions with atomic concurrent-safe persistence.", "API read/write/export operations require authenticated owner identity and use that identity to scope reports."],
+      "forbidden": ["Historical versions overwritten, current strategy configuration presented as historical evidence, untagged shared account logs exposed to an owner, or request-body owner spoofing."]
+    },
+    {
+      "id": "qqq-daily-input-capture-and-recovery",
+      "dimensions": ["period", "evidence", "rendering"],
+      "required": ["Normalized completed minute inputs retain their first observation and receipt timestamp; unavailable inputs are disclosed.", "Post-close scheduling is idempotent and catches up missing sessions after downtime while honoring disabled owners.", "Each completed session has a bounded, once-only final immutable refresh after the post-close settlement window, and that refresh re-reads the session's local underlying inputs."],
+      "forbidden": ["Incomplete current bars archived as completed, silent timezone guessing, automatic strategy changes, archive generation invoking order submission, or a final refresh overwriting an earlier archive revision."]
+    },
+    {
+      "id": "qqq-collector-cycle-and-execution-evidence",
+      "dimensions": ["evidence", "rendering", "deployment"],
+      "required": ["Each owner-scoped collection cycle records cycle/request/chain-snapshot IDs, UTC and New York timing, request latency, retry, timeout and rate-limit outcomes, and quote rows retain those references.", "A bounded near-ATM depth queue prioritizes stale, future/unverified, missing-side and missing-size quotes, records its candidate reasons and records request-receipt observation time separately from the original provider quote timestamp; the original provider timestamp is never rewritten.", "Only a same-response depth bid, ask, bid size and ask size can establish executable observation freshness; partial or mixed-source depth responses remain blocked and retain their diagnostic outcome.", "Provider clock skew tolerance is explicit and shared by collector, quality checks and daily replay; offsets beyond it remain visible and blocked.", "Confirmed fills preserve broker execution or fill identity, filled time, quantity, average fill price, fee and currency provenance; missing fees keep net PnL null.", "Collector status, telemetry endpoint and the daily archive expose the same owner-scoped evidence summary."],
+      "forbidden": ["Cross-owner telemetry attribution, unscoped legacy rows treated as current-owner evidence, an observation receipt presented as a provider timestamp, or an order limit price presented as a confirmed fill.", "Missing fees treated as zero."]
+    },
+    {
+      "id": "qqq-opportunity-linkage-and-walk-forward-isolation",
+      "dimensions": ["period", "evidence", "rendering"],
+      "required": [
+        "Each evaluated QQQ 0DTE slot preserves deterministic opportunity and market-slot identifiers, an explicit daily market-snapshot identifier, the contemporaneous entry or exit conditions, safe strategy parameters, decision logs, rejection reasons, and passive shadow observations.",
+        "Daily replay only joins decision, shadow, execution, and daily market-sample evidence by recorded identifiers, persisted parent relationships, or an exact persisted decision-to-order mapping; worker safety lifecycle events remain outside opportunity counts and the rendered chain discloses its linkage method and gaps.",
+        "Walk-forward research reads immutable daily archives, selects candidates only from the preceding training sessions, and labels outcomes only from exact attributed confirmed FIFO round trips with known fees and net PnL."
+      ],
+      "forbidden": [
+        "Joining a fill to an opportunity by nearest timestamp, treating an order submission as a confirmed result, treating a worker safety probe as a market opportunity, selecting a candidate from its test window, or writing a researched parameter back to the active worker configuration."
+      ]
+    },
+    {
+      "id": "qqq-dte-execution-funnel-by-declared-expiry",
+      "dimensions": ["period", "evidence", "rendering"],
+      "required": [
+        "Daily research groups owner-scoped worker evidence by the declared qqq_0dte or qqq_1dte worker type and keeps the 1DTE group out of the 0DTE market decision and PnL totals.",
+        "The grouped funnel renders candidate evaluation, entry intent, data-quality gate blocks, persisted submitted order IDs, shadow events, and strict confirmed fills as separate stages with reason counts.",
+        "Missing or unconfigured worker history remains explicitly missing and does not render as a confirmed zero-trade result; source hashes and row counts remain available for audit."
+      ],
+      "forbidden": [
+        "Treating recording-only intent, an order submission, or a limit price as a confirmed order fill.",
+        "Merging 0DTE and 1DTE worker events, or inferring an entry outcome from a nearby timestamp when no opportunity ID or explicit event exists."
+      ]
+    },
+    {
+      "id": "semiconductor-index-shared-evidence-score",
+      "dimensions": ["industry", "period", "evidence", "expectations", "rendering"],
+      "required": ["Only score disclosed benchmark members, aggregate each dimension by covered weight, and report five-factor totals only with sufficient coverage.", "Keep fiscal-quarter and observation dates, symbol, source and evidence with each signal. EPS revisions compare the same target quarter on different observation dates.", "Show the number of scored factors, distinguish sample coverage from benchmark weight, and identify excluded members by missing inputs or dated history without issuing extra market-data or AI requests."],
+      "forbidden": ["Using ETF returns, mirrored probabilities or missing-as-neutral in place of dated evidence.", "Mixing annual, quarterly or stale figures or inferring orders from sector headlines."]
+    },
+    {
+      "id": "semiconductor-short-horizon-major-events",
+      "dimensions": ["industry", "period", "evidence", "rendering"],
+      "required": ["Only consider dated primary-source entries in the trailing seven days; link every displayed event to its actual publication.", "Require an attributable excerpt for directional assessments. Separate market policy, monetary policy, corporate and conflict channels. Deduplicate reports, disclose feed gaps and compute a shared short-horizon score independently of quarterly fundamentals.", "Show breadth and agreement from exactly the events admitted to the vote: a single category is not corroboration, conflicting evidence remains visible even with a directional net score, and abstention differs from a zero vote."],
+      "forbidden": ["Inventing a score from missing evidence, a headline alone, a duplicate report, or an unverified source ID.", "Adding events twice to sentiment and fundamental scores, or using this research output to submit orders."]
+    },
+    {
+      "id": "semiconductor-event-forward-review",
+      "dimensions": ["evidence", "period", "rendering"],
+      "required": ["Store the owner's first completed assessment and dated primary evidence. Repeated batches or identical scored news do not multiply the sample.", "Evaluate exact ICESEMIT points from the first regular-session minute strictly after scoring to session 1/3/5 closes. Show missing or immature observations separately.", "Compare directional hits and always-up hits on the identical eligible sample in each evidence cohort; show sample counts and returns and disclose overlapping windows."],
+      "forbidden": ["Using ETF returns, a different semiconductor index, a prior price, or an unmatured close as a substitute.", "Using a later score to overwrite the original or counting an abstention as a missed prediction."]
     }
   ]
 }
