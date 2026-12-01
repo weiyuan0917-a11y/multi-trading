@@ -28,6 +28,10 @@ Copy .env.example to .env and fill only the settings required for your providers
 
 Backend startup options are documented in scripts/README.md. Frontend dependencies and commands are in frontend/package.json. Optional integrations may require additional packages or provider-side setup.
 
+## Documentation / 文档
+
+See [docs/module-reference.md](docs/module-reference.md) for a detailed Chinese and English guide to the repository modules, their responsibilities, and how they work together. The existing feature matrix is in [docs/功能实现矩阵.md](docs/功能实现矩阵.md).
+
 ## Security and release checks
 
 Before publishing changes, run:
