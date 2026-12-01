@@ -101,16 +101,12 @@ def test_recovery_route_is_owner_scoped_and_read_only(tmp_path):
     from unittest.mock import patch
 
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
-
     app = FastAPI()
     app.include_router(router)
-    identity = LocalIdentity("alice", "premium", "user", False, "test")
-    with patch("api.routers.agent_strategy_lab.require_local_identity", return_value=identity), \
-         patch("api.services.agent_strategy_lab_service.default_root", return_value=tmp_path):
+    with patch("api.services.agent_strategy_lab_service.default_root", return_value=tmp_path):
         response = TestClient(app).get("/agent-strategy-lab/workspace-recovery?instance=0dte")
     assert response.status_code == 200
-    assert response.json()["owner_id"] == "alice"
+    assert response.json()["owner_id"] == "local"
 
 
 def test_evidence_policy_config_routes_read_and_write_with_entitlement(tmp_path):
@@ -119,14 +115,9 @@ def test_evidence_policy_config_routes_read_and_write_with_entitlement(tmp_path)
     from unittest.mock import patch
 
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
-
     app = FastAPI()
     app.include_router(router)
-    identity = LocalIdentity("alice", "premium", "user", False, "test")
-    with patch("api.routers.agent_strategy_lab.require_local_identity", return_value=identity), \
-         patch("api.routers.agent_strategy_lab.require_entitlement", return_value=identity), \
-         patch("api.services.agent_strategy_lab_service.default_root", return_value=tmp_path):
+    with patch("api.services.agent_strategy_lab_service.default_root", return_value=tmp_path):
         client = TestClient(app)
         response = client.get("/agent-strategy-lab/workspace-evidence-policy/config?instance=0dte")
         assert response.status_code == 200

@@ -147,7 +147,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         }
 
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             result = service.confirm_and_execute(signal_id, confirmation_token="token-123")
 
@@ -248,7 +248,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         }
 
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"), patch.object(
             service, "_max_sell_quantity_for_position", return_value=(1, {"available_quantity": 1})
         ):
@@ -272,7 +272,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
         service = _make_service(execute_trade)
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             signal = service._create_and_execute_signal(
                 "buy",
@@ -298,7 +298,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         ):
             service = _make_service(execute_trade)
             with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-                "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+                "api.auto_trader._auto_trader_account_id", lambda: "test-account"
             ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
                 result = service._execute_trade_with_risk_control("buy", "AAPL.US", 1, {"strategy": "unit"})
 
@@ -321,7 +321,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
             },
         )
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             result = service._execute_trade_with_risk_control("buy", "AAPL.US", 1, {"strategy": "unit"})
 
@@ -388,7 +388,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
         service = _make_service(execute_trade)
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             signal = service._create_and_execute_signal(
                 "buy",
@@ -429,7 +429,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
     def test_risk_state_restores_and_fill_loss_is_idempotent(self):
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             service = _make_service(lambda *_args, **_kwargs: {"success": True, "order_id": "OID"})
             service._daily_trade_count = 3
@@ -478,7 +478,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         with (
             patch("api.auto_trader._ROOT", self._td.name),
             patch("api.auto_trader._auto_trader_owner_id", lambda: "local"),
-            patch("api.auto_trader._auto_trader_account_id", lambda: "aisura"),
+            patch("api.auto_trader._auto_trader_account_id", lambda: "test-account"),
             patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"),
         ):
             result = service._execute_trade_with_risk_control("buy", "AAPL.US", 1, {"strategy": "unit"})
@@ -520,7 +520,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
         with (
             patch("api.auto_trader._auto_trader_owner_id", lambda: "local"),
-            patch("api.auto_trader._auto_trader_account_id", lambda: "aisura"),
+            patch("api.auto_trader._auto_trader_account_id", lambda: "test-account"),
             patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"),
             patch("api.auto_trader.load_risk_config", return_value=risk_cfg),
             patch("mcp_server.risk_manager.load_config", return_value=risk_cfg),
@@ -595,7 +595,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
         with (
             patch("api.auto_trader._auto_trader_owner_id", lambda: "local"),
-            patch("api.auto_trader._auto_trader_account_id", lambda: "aisura"),
+            patch("api.auto_trader._auto_trader_account_id", lambda: "test-account"),
             patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"),
             patch("api.auto_trader.load_risk_config", return_value=risk_cfg),
             patch("mcp_server.risk_manager.load_config", return_value=risk_cfg),
@@ -659,7 +659,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         }
 
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             result = service.confirm_and_execute(signal_id, confirmation_token="token-123")
 
@@ -718,7 +718,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
 
         with (
             patch("api.auto_trader._auto_trader_owner_id", lambda: "local"),
-            patch("api.auto_trader._auto_trader_account_id", lambda: "aisura"),
+            patch("api.auto_trader._auto_trader_account_id", lambda: "test-account"),
             patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"),
             patch("api.auto_trader.load_risk_config", return_value=risk_cfg),
             patch("mcp_server.risk_manager.load_config", return_value=risk_cfg),
@@ -924,7 +924,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
         service._pipeline = _Pipeline()
 
         with patch("api.auto_trader._auto_trader_owner_id", lambda: "local"), patch(
-            "api.auto_trader._auto_trader_account_id", lambda: "aisura"
+            "api.auto_trader._auto_trader_account_id", lambda: "test-account"
         ), patch("api.auto_trader._auto_trader_broker_provider", lambda: "longbridge"):
             summary = service.run_scan_once()
 
@@ -999,7 +999,7 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
             payload = json.load(f)
         self.assertEqual("1.5", payload["signals"][0]["broker_order_detail"]["quantity"])
 
-    def test_worker_confirm_queue_supports_tokens_and_legacy_ids(self):
+    def test_worker_confirm_queue_scopes_entries_to_local_broker_account(self):
         import importlib
 
         longbridge_mod = types.ModuleType("longbridge")
@@ -1027,216 +1027,28 @@ class TestAutoTraderL3Confirmation(unittest.TestCase):
                 json.dump(
                     {
                         "confirmations": [
-                            {"signal_id": "AT-1", "confirmation_token": "tok-1"},
+                            {"signal_id": "AT-1", "confirmation_token": "tok-1", "owner_id": "local",
+                             "account_id": "acct-local", "broker_provider": "longbridge"},
+                            {"signal_id": "AT-FOREIGN", "confirmation_token": "tok-2", "owner_id": "other",
+                             "account_id": "acct-other", "broker_provider": "longbridge"},
                             "AT-LEGACY",
                         ]
                     },
                     f,
                 )
 
-            with patch.object(worker, "CONFIRM_QUEUE_FILE", queue_file):
+            with (patch.object(worker, "CONFIRM_QUEUE_FILE", queue_file),
+                  patch.object(worker, "_API_LOCAL_OWNER", "local"),
+                  patch.object(worker, "_API_ACCOUNT_ID", "acct-local"),
+                  patch.object(worker, "_API_BROKER_PROVIDER", "longbridge")):
                 rows = worker._consume_confirm_queue()
+            with open(queue_file, "r", encoding="utf-8") as f:
+                deferred = json.load(f)["confirmations"]
 
-        self.assertEqual("AT-1", rows[0].get("signal_id"))
-        self.assertEqual("tok-1", rows[0].get("confirmation_token"))
-        self.assertEqual("AT-LEGACY", rows[1].get("signal_id"))
-        self.assertEqual("", rows[1].get("confirmation_token"))
-
-    def test_worker_trade_proxy_key_falls_back_to_matching_legacy_owner_key(self):
-        import importlib
-
-        longbridge_mod = types.ModuleType("longbridge")
-        openapi_mod = types.ModuleType("longbridge.openapi")
-        dummy = type("_LongbridgeDummy", (), {})
-        for name in [
-            "AdjustType",
-            "Config",
-            "OrderSide",
-            "OrderType",
-            "Period",
-            "QuoteContext",
-            "TimeInForceType",
-            "TradeContext",
-            "TradeSessions",
-        ]:
-            setattr(openapi_mod, name, dummy)
-
-        sys.modules.pop("api.auto_trader_worker", None)
-        with patch.dict(
-            os.environ,
-            {
-                "AUTO_TRADER_OWNER_ID": "local",
-                "X_MT_LOCAL_OWNER": "local",
-                "AUTO_TRADER_CONFIG_PATH": "",
-                "AUTO_TRADER_API_KEY": "",
-                "AUTO_TRADER_API_BEARER_TOKEN": "",
-            },
-            clear=False,
-        ), patch.dict(sys.modules, {"longbridge": longbridge_mod, "longbridge.openapi": openapi_mod}):
-            worker = importlib.import_module("api.auto_trader_worker")
-
-        with tempfile.TemporaryDirectory() as td:
-            owner_cfg = os.path.join(td, "data", "auto_trader", "local", "auto_trader_config.json")
-            legacy_cfg = os.path.join(td, "api", "auto_trader_config.json")
-            os.makedirs(os.path.dirname(owner_cfg), exist_ok=True)
-            os.makedirs(os.path.dirname(legacy_cfg), exist_ok=True)
-            with open(owner_cfg, "w", encoding="utf-8") as f:
-                json.dump({"enabled": True}, f)
-            with open(legacy_cfg, "w", encoding="utf-8") as f:
-                json.dump({"api_key": "legacy-key"}, f)
-
-            with patch.object(worker, "ROOT", td), patch.object(
-                worker,
-                "auto_trader_config_path_for_owner",
-                lambda owner, root=None: os.path.join(root or td, "data", "auto_trader", owner, "auto_trader_config.json"),
-            ), patch.object(worker, "_API_LOCAL_OWNER", "local"), patch.object(
-                worker, "_api_key_owner_matches", lambda key, owner: key == "legacy-key" and owner == "local"
-            ):
-                self.assertEqual(("legacy-key", ""), worker._trade_proxy_from_auto_trader_config_file())
-                with open(owner_cfg, "r", encoding="utf-8") as f:
-                    migrated = json.load(f)
-                self.assertEqual("legacy-key", migrated.get("api_key"))
-
-    def test_worker_trade_proxy_key_does_not_fallback_to_other_owner_key(self):
-        import importlib
-
-        longbridge_mod = types.ModuleType("longbridge")
-        openapi_mod = types.ModuleType("longbridge.openapi")
-        dummy = type("_LongbridgeDummy", (), {})
-        for name in [
-            "AdjustType",
-            "Config",
-            "OrderSide",
-            "OrderType",
-            "Period",
-            "QuoteContext",
-            "TimeInForceType",
-            "TradeContext",
-            "TradeSessions",
-        ]:
-            setattr(openapi_mod, name, dummy)
-
-        sys.modules.pop("api.auto_trader_worker", None)
-        with patch.dict(
-            os.environ,
-            {
-                "AUTO_TRADER_OWNER_ID": "local",
-                "X_MT_LOCAL_OWNER": "local",
-                "AUTO_TRADER_CONFIG_PATH": "",
-                "AUTO_TRADER_API_KEY": "",
-                "AUTO_TRADER_API_BEARER_TOKEN": "",
-            },
-            clear=False,
-        ), patch.dict(sys.modules, {"longbridge": longbridge_mod, "longbridge.openapi": openapi_mod}):
-            worker = importlib.import_module("api.auto_trader_worker")
-
-        with tempfile.TemporaryDirectory() as td:
-            owner_cfg = os.path.join(td, "data", "auto_trader", "local", "auto_trader_config.json")
-            legacy_cfg = os.path.join(td, "api", "auto_trader_config.json")
-            os.makedirs(os.path.dirname(owner_cfg), exist_ok=True)
-            os.makedirs(os.path.dirname(legacy_cfg), exist_ok=True)
-            with open(owner_cfg, "w", encoding="utf-8") as f:
-                json.dump({"enabled": True}, f)
-            with open(legacy_cfg, "w", encoding="utf-8") as f:
-                json.dump({"api_key": "other-owner-key"}, f)
-
-            with patch.object(worker, "ROOT", td), patch.object(
-                worker,
-                "auto_trader_config_path_for_owner",
-                lambda owner, root=None: os.path.join(root or td, "data", "auto_trader", owner, "auto_trader_config.json"),
-            ), patch.object(worker, "_API_LOCAL_OWNER", "local"), patch.object(worker, "_api_key_owner_matches", lambda _key, _owner: False):
-                self.assertEqual(("", ""), worker._trade_proxy_from_auto_trader_config_file())
-                with open(owner_cfg, "r", encoding="utf-8") as f:
-                    migrated = json.load(f)
-                self.assertNotIn("api_key", migrated)
-
-    def test_worker_trade_proxy_owner_config_key_must_match_owner(self):
-        import importlib
-
-        longbridge_mod = types.ModuleType("longbridge")
-        openapi_mod = types.ModuleType("longbridge.openapi")
-        dummy = type("_LongbridgeDummy", (), {})
-        for name in [
-            "AdjustType",
-            "Config",
-            "OrderSide",
-            "OrderType",
-            "Period",
-            "QuoteContext",
-            "TimeInForceType",
-            "TradeContext",
-            "TradeSessions",
-        ]:
-            setattr(openapi_mod, name, dummy)
-
-        sys.modules.pop("api.auto_trader_worker", None)
-        with patch.dict(
-            os.environ,
-            {
-                "AUTO_TRADER_OWNER_ID": "local",
-                "X_MT_LOCAL_OWNER": "local",
-                "AUTO_TRADER_CONFIG_PATH": "",
-                "AUTO_TRADER_API_KEY": "",
-                "AUTO_TRADER_API_BEARER_TOKEN": "",
-            },
-            clear=False,
-        ), patch.dict(sys.modules, {"longbridge": longbridge_mod, "longbridge.openapi": openapi_mod}):
-            worker = importlib.import_module("api.auto_trader_worker")
-
-        with tempfile.TemporaryDirectory() as td:
-            owner_cfg = os.path.join(td, "data", "auto_trader", "local", "auto_trader_config.json")
-            legacy_cfg = os.path.join(td, "api", "auto_trader_config.json")
-            os.makedirs(os.path.dirname(owner_cfg), exist_ok=True)
-            os.makedirs(os.path.dirname(legacy_cfg), exist_ok=True)
-            with open(owner_cfg, "w", encoding="utf-8") as f:
-                json.dump({"enabled": True, "api_key": "stale-owner-key"}, f)
-            with open(legacy_cfg, "w", encoding="utf-8") as f:
-                json.dump({"api_key": "other-owner-key"}, f)
-
-            with patch.object(worker, "ROOT", td), patch.object(
-                worker,
-                "auto_trader_config_path_for_owner",
-                lambda owner, root=None: os.path.join(root or td, "data", "auto_trader", owner, "auto_trader_config.json"),
-            ), patch.object(worker, "_API_LOCAL_OWNER", "local"), patch.object(worker, "_api_key_owner_matches", lambda _key, _owner: False):
-                self.assertEqual(("", ""), worker._trade_proxy_from_auto_trader_config_file())
-
-    def test_worker_trade_proxy_env_key_must_match_owner(self):
-        import importlib
-
-        longbridge_mod = types.ModuleType("longbridge")
-        openapi_mod = types.ModuleType("longbridge.openapi")
-        dummy = type("_LongbridgeDummy", (), {})
-        for name in [
-            "AdjustType",
-            "Config",
-            "OrderSide",
-            "OrderType",
-            "Period",
-            "QuoteContext",
-            "TimeInForceType",
-            "TradeContext",
-            "TradeSessions",
-        ]:
-            setattr(openapi_mod, name, dummy)
-
-        sys.modules.pop("api.auto_trader_worker", None)
-        with patch.dict(
-            os.environ,
-            {
-                "AUTO_TRADER_OWNER_ID": "local",
-                "X_MT_LOCAL_OWNER": "local",
-                "AUTO_TRADER_CONFIG_PATH": "",
-                "AUTO_TRADER_API_KEY": "other-owner-key",
-                "AUTO_TRADER_API_BEARER_TOKEN": "",
-            },
-            clear=False,
-        ), patch.dict(sys.modules, {"longbridge": longbridge_mod, "longbridge.openapi": openapi_mod}):
-            worker = importlib.import_module("api.auto_trader_worker")
-
-        with patch.object(worker, "_API_LOCAL_OWNER", "local"), patch.object(
-            worker, "_api_key_owner_matches", lambda _key, _owner: False
-        ), patch.object(worker, "_trade_proxy_from_auto_trader_config_file", lambda: ("", "")):
-            self.assertEqual(("", ""), worker._api_trade_proxy_credentials())
+        self.assertEqual(["AT-1"], [row["signal_id"] for row in rows])
+        self.assertEqual("tok-1", rows[0]["confirmation_token"])
+        self.assertEqual("local", rows[0]["owner_id"])
+        self.assertEqual(["AT-FOREIGN", "AT-LEGACY"], [row["signal_id"] for row in deferred])
 
     def test_worker_proxy_order_uses_owner_setup_l3_token(self):
         import importlib

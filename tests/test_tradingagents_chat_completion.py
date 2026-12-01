@@ -147,12 +147,7 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
         self.assertEqual(view["latest_report_section"]["section"], "market_report")
         self.assertEqual(len(view["agent_events"]), 2)
 
-    def test_tradingagents_analyze_applies_local_owner_env(self) -> None:
-        calls: list[str] = []
-
-        def fake_apply(owner_id, root=None):
-            calls.append(str(owner_id))
-
+    def test_tradingagents_analyze_uses_single_local_owner(self) -> None:
         def fake_run(task_id):
             with main._TRADINGAGENTS_TASKS_LOCK:
                 task = main._TRADINGAGENTS_TASKS[task_id]
@@ -166,27 +161,18 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
             async_run=False,
         )
         with (
-            patch("config.user_env_store.apply_light_session_env_for_user", fake_apply),
-            patch.object(main, "require_entitlement") as require_entitlement,
             patch.object(main, "_run_tradingagents_task", fake_run),
         ):
-            require_entitlement.return_value = types.SimpleNamespace(owner_id="shenweiyuan")
-            resp = main.tradingagents_analyze(body, x_local_owner="shenweiyuan")
+            resp = main.tradingagents_analyze(body, x_local_owner="spoofed-owner")
 
         self.assertTrue(resp["ok"])
-        self.assertEqual(calls, ["shenweiyuan"])
-        self.assertEqual(resp["task"]["input"]["owner_id"], "shenweiyuan")
-        require_entitlement.assert_called_once()
+        self.assertEqual(resp["task"]["input"]["owner_id"], "local")
 
     def test_direct_default_fastapi_header_is_ignored(self) -> None:
-        self.assertIsNone(main._optional_request_owner_id())
+        self.assertEqual(main._optional_request_owner_id(), "local")
 
     def test_tradingagents_worker_passes_owner_to_client(self) -> None:
-        calls: list[str] = []
         owners: list[str] = []
-
-        def fake_apply(owner_id, root=None):
-            calls.append(str(owner_id))
 
         class FakeClient:
             def __init__(self, owner_id=None):
@@ -200,7 +186,7 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
                         "confidence": 0.5,
                         "decision_text": "ok",
                         "research_report_markdown": "# report",
-                        "data_diagnostics": {"owner_id": "alice"},
+                        "data_diagnostics": {"owner_id": "local"},
                     }
                 ]
 
@@ -208,21 +194,17 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
         main._TRADINGAGENTS_TASKS[task_id] = {
             "task_id": task_id,
             "status": "pending",
-            "input": {"symbol": "QQQ.US", "market": "us", "question": "", "owner_id": "alice"},
+            "input": {"symbol": "QQQ.US", "market": "us", "question": "", "owner_id": "local"},
         }
         try:
-            with (
-                patch("config.user_env_store.apply_light_session_env_for_user", fake_apply),
-                patch.object(main, "TradingAgentsClient", FakeClient),
-            ):
+            with patch.object(main, "TradingAgentsClient", FakeClient):
                 main._run_tradingagents_task(task_id)
             result = main._TRADINGAGENTS_TASKS[task_id]["result"]
         finally:
             main._TRADINGAGENTS_TASKS.pop(task_id, None)
 
-        self.assertEqual(calls, ["alice"])
-        self.assertEqual(owners, ["alice"])
-        self.assertEqual(result["data_diagnostics"]["owner_id"], "alice")
+        self.assertEqual(owners, ["local"])
+        self.assertEqual(result["data_diagnostics"]["owner_id"], "local")
 
     def test_tradingagents_internal_broker_calls_include_owner_header(self) -> None:
         captured = {}
@@ -246,16 +228,16 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
             captured["owner"] = req.headers.get("X-mt-local-owner") or req.headers.get("X-MT-Local-Owner")
             return FakeResponse()
 
-        client = TradingAgentsClient(owner_id="alice")
+        client = TradingAgentsClient(owner_id="local")
         with patch("api.research_data_provider.urllib.request.urlopen", fake_urlopen):
             rows = client._longbridge_history_items("QQQ", "us", days=30)
             quote = client._longbridge_quote("QQQ", "us")
 
-        self.assertEqual(captured["owner"], "alice")
+        self.assertEqual(captured["owner"], "local")
         self.assertEqual(rows[0]["date"], "2026-05-28")
         self.assertTrue(quote["available"])
 
-    def test_internal_history_header_resolves_owner(self) -> None:
+    def test_internal_history_uses_single_local_owner(self) -> None:
         owners: list[str | None] = []
 
         def fake_fetch(symbol, days, kline, _skip_gateway=False, owner_id=None, **kwargs):
@@ -265,14 +247,11 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
         with (
             patch.object(main, "_gateway_get_json", return_value=None),
             patch.object(main, "_fetch_bars_calendar_days", fake_fetch),
-            patch.object(main, "require_local_identity") as require_local_identity,
         ):
-            require_local_identity.return_value = types.SimpleNamespace(owner_id="alice")
-            resp = main.internal_longport_history_bars(symbol="QQQ.US", x_local_owner="alice")
+            resp = main.internal_longport_history_bars(symbol="QQQ.US", x_local_owner="ignored-owner")
 
         self.assertEqual(resp["symbol"], "QQQ.US")
-        self.assertEqual(owners, ["alice"])
-        require_local_identity.assert_called_once()
+        self.assertEqual(owners, ["local"])
 
     def test_internal_history_fresh_bypasses_server_cache(self) -> None:
         calls: list[dict] = []
@@ -301,17 +280,15 @@ class TradingAgentsChatCompletionTests(unittest.TestCase):
         with (
             patch.object(main, "_gateway_get_json", return_value={"items": [{"date": "2026-05-28", "close": 100}]}),
             patch.object(main, "_fetch_bars_calendar_days", fake_fetch),
-            patch.object(main, "require_local_identity") as require_local_identity,
         ):
-            require_local_identity.return_value = types.SimpleNamespace(owner_id="alice")
-            resp = main.internal_longport_history_bars(symbol="QQQ.US", days=2, kline="1m", fresh=True, x_local_owner="alice")
+            resp = main.internal_longport_history_bars(symbol="QQQ.US", days=2, kline="1m", fresh=True, x_local_owner="ignored-owner")
 
         self.assertEqual(resp["source"], "broker_sdk_fresh")
         self.assertEqual(resp["days"], 2)
         self.assertEqual(resp["item_date_timezone"], "UTC")
         self.assertEqual(resp["item_date_semantics"], "normalized_utc_wall_clock")
         self.assertEqual(resp["items"][0]["date"], "2026-05-29T22:07:00")
-        self.assertEqual(calls[0]["owner_id"], "alice")
+        self.assertEqual(calls[0]["owner_id"], "local")
         self.assertEqual(calls[0]["use_server_kline_cache"], False)
         self.assertEqual(calls[0]["bypass_mem_cache"], True)
 

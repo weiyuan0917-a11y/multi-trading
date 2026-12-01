@@ -587,9 +587,9 @@ def test_quote_context_diagnostics_are_redacted_and_deduplicated(monkeypatch, ca
     )
     context = {
         "owner_id": "alice",
-        "account_id": "aisura",
+        "account_id": "test-account",
         "broker_provider": "longbridge",
-        "market_data_account": "aisura",
+        "market_data_account": "test-account",
         "market_data_source": "collector_account_override",
     }
 

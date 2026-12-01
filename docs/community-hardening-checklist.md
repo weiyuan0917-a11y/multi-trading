@@ -23,4 +23,6 @@ From the repository root, run:
     ./scripts/check-community-boundary.ps1 -Strict
     python -m pytest -q tests
 
+The strict boundary scan skips files protected by `.gitignore`, such as local account credentials and caches, while still checking tracked files. Do not force-add local secrets or runtime data.
+
 Then review the complete diff and confirm the app starts with the documented dependencies. If any credential was ever committed, revoke or rotate it; the release checker does not inspect Git history.

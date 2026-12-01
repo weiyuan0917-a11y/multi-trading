@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.services import agent_strategy_lab_service as lab
@@ -34,8 +34,8 @@ def state(root, instance="0dte", owner="alice"):
     return plans.editor_state(root=root, owner_id=owner, instance=instance)
 
 
-def payload(root, **changes):
-    current = state(root)
+def payload(root, owner="alice", **changes):
+    current = state(root, owner=owner)
     return {"template_id": current["parameters"]["strategy_variant"], "base_revision": current["base_revision"],
             "revision": (current["draft"] or {}).get("revision", 0), "changes": changes}
 
@@ -290,22 +290,19 @@ def test_instances_and_owners_do_not_share_drafts(tmp_path, config):
     assert state(tmp_path)["draft"]["changes"] == {"orb_retest_take_profit_return": 45}
 
 
-def test_api_authentication_owner_scoping_and_conflict_status(tmp_path, config):
+def test_api_uses_local_owner_and_reports_conflict_status(tmp_path, config):
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
     app = FastAPI()
     app.include_router(router)
     client = TestClient(app)
-    with patch("api.routers.agent_strategy_lab.require_local_identity", side_effect=HTTPException(401, "unauthorized")):
-        for method, path in (("get", ""), ("post", "/preview"), ("put", "/draft"), ("post", "/submit")):
-            options = {} if method == "get" else {"json": {}}
-            assert getattr(client, method)("/agent-strategy-lab/plan-config" + path, **options).status_code == 401
-    with patch("api.routers.agent_strategy_lab.require_local_identity", return_value=LocalIdentity("alice", "premium", "user", False, "test")), patch.object(lab, "default_root", return_value=tmp_path):
+    write(tmp_path / "data/owners/local/qqq_0dte/live_worker_config.json", {**config, "owner_id": "local"})
+    with patch.object(lab, "default_root", return_value=tmp_path):
         assert client.get("/agent-strategy-lab/plan-config?instance=invalid").status_code == 422
-        body = payload(tmp_path, max_trades_per_day=3)
+        body = payload(tmp_path, owner="local", max_trades_per_day=3)
         body["owner_id"] = "bob"
-        assert client.post("/agent-strategy-lab/plan-config/preview", json=body).status_code == 200
-        assert client.put("/agent-strategy-lab/plan-config/draft", json=body).json()["draft"]["owner_id"] == "alice"
+        headers = {"X-MT-Local-Owner": "bob"}
+        assert client.post("/agent-strategy-lab/plan-config/preview", json=body, headers=headers).status_code == 200
+        assert client.put("/agent-strategy-lab/plan-config/draft", json=body, headers=headers).json()["draft"]["owner_id"] == "local"
         assert client.put("/agent-strategy-lab/plan-config/draft", json=body).status_code == 409
         assert client.post("/agent-strategy-lab/plan-config/submit", json={"revision": 1}).status_code == 200
         assert not (tmp_path / "data/owners/bob").exists()

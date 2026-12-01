@@ -13,6 +13,12 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
     }
 }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+$ignoredPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($path in @(& git -C $Root ls-files --others --ignored --exclude-standard --directory 2>$null)) {
+    if (-not [string]::IsNullOrWhiteSpace($path)) {
+        [void]$ignoredPaths.Add(([string]$path).Replace([char]92, [char]47))
+    }
+}
 
 # The public source intentionally includes broker connections and live-trading code.
 # Keep only end-user identity/commercial modules and local/private artifacts out.
@@ -101,7 +107,18 @@ $secretPatterns = @(
 )
 
 function Get-RelativePath([string]$Path) {
-    return $Path.Substring($Root.Length).TrimStart([char[]]"\\/").Replace("\\", "/")
+    return $Path.Substring($Root.Length).TrimStart([char[]]@([char]92, [char]47)).Replace([char]92, [char]47)
+}
+
+function Test-GitIgnored([string]$RelativePath) {
+    $normalized = $RelativePath.Replace([char]92, [char]47)
+    if ($ignoredPaths.Contains($normalized)) { return $true }
+    $separator = $normalized.LastIndexOf("/")
+    while ($separator -ge 0) {
+        if ($ignoredPaths.Contains($normalized.Substring(0, $separator + 1))) { return $true }
+        $separator = $normalized.LastIndexOf("/", $separator - 1)
+    }
+    return $false
 }
 
 $pathFindings = @()
@@ -109,7 +126,13 @@ foreach ($rule in $excludedPaths) {
     $candidate = Join-Path $Root $rule.Path
     $exists = Test-Path -LiteralPath $candidate
     if ($exists -and $rule.FilesOnly -and (Test-Path -LiteralPath $candidate -PathType Container)) {
-        $exists = @(Get-ChildItem -LiteralPath $candidate -Recurse -File -Force -ErrorAction SilentlyContinue).Count -gt 0
+        $candidateFiles = @(Get-ChildItem -LiteralPath $candidate -Recurse -File -Force -ErrorAction SilentlyContinue)
+        $publishableFiles = @($candidateFiles | Where-Object {
+            -not (Test-GitIgnored (Get-RelativePath $_.FullName))
+        })
+        $exists = $publishableFiles.Count -gt 0
+    } elseif ($exists -and $rule.Category -like "local *") {
+        $exists = -not (Test-GitIgnored (Get-RelativePath $candidate))
     }
     if ($exists) {
         $pathFindings += [PSCustomObject]@{ Category = $rule.Category; Path = $rule.Path }
@@ -134,6 +157,7 @@ while ($pendingDirs.Count -gt 0) {
 }
 foreach ($file in $allFiles) {
     $relative = Get-RelativePath $file.FullName
+    if (Test-GitIgnored $relative) { continue }
     $segments = $relative -split "/"
     if ($segments | Where-Object { $_ -in $skipSegments }) { continue }
     if ($file.Name -match '^\.env($|\.)' -and $file.Name -ne ".env.example") {
@@ -150,6 +174,7 @@ foreach ($file in $allFiles) {
 $secretFindings = @()
 foreach ($file in $allFiles) {
     $relative = Get-RelativePath $file.FullName
+    if (Test-GitIgnored $relative) { continue }
     $segments = $relative -split "/"
     if ($segments | Where-Object { $_ -in $skipSegments }) { continue }
     if ($file.Extension.ToLowerInvariant() -notin $sourceExtensions -and $file.Name -ne ".env.example") { continue }

@@ -243,14 +243,14 @@ def _seed_lab_root(tmp_path: Path) -> None:
             {
                 "at": "2026-05-19T14:48:24+00:00",
                 "owner_id": "local",
-                "account_id": "aisura",
+                "account_id": "test-account",
                 "bar_utc": "2026-05-19T14:48:00+00:00",
                 "action": {"action": "hold", "bar_utc": "2026-05-19T14:48:00+00:00"},
             },
             {
                 "at": "2026-05-19T14:49:24+00:00",
                 "owner_id": "local",
-                "account_id": "aisura",
+                "account_id": "test-account",
                 "bar_utc": "2026-05-19T14:49:00+00:00",
                 "action": {"action": "hold", "bar_utc": "2026-05-19T14:49:00+00:00"},
             },
@@ -1530,7 +1530,7 @@ def test_configured_market_calendar_fetch_uses_paginated_quote_context(
     quote_ctx = object()
     monkeypatch.setattr(
         account_routing, "resolve_account_routing",
-        lambda *_args, **_kwargs: SimpleNamespace(market_data_account="aisura"),
+        lambda *_args, **_kwargs: SimpleNamespace(market_data_account="test-account"),
     )
     monkeypatch.setattr(main_mod, "ensure_contexts", lambda **_kwargs: (quote_ctx, None))
     seen: dict[str, object] = {}

@@ -52,7 +52,7 @@ class TestSetupBrokerCredentials(unittest.TestCase):
             ),
         )
         body = {
-            "account_id": "aisura",
+            "account_id": "test-account",
             "broker_provider": "longbridge",
             "longport_app_key": "",
             "longport_app_secret": "",

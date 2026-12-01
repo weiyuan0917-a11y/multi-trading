@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import HTTPException
 
 from api.routers import notifications
 
@@ -83,9 +82,7 @@ def test_scheduled_market_report_status_explains_weekend_skip():
 
 def test_notifications_test_feishu_uses_app_chat_without_real_network(tmp_path, monkeypatch):
     monkeypatch.setattr(notifications, "MCP_DIR", str(tmp_path / "mcp_server"))
-    from api.routers.local_owner import LocalIdentity
-    monkeypatch.setattr("api.routers.local_owner.require_local_admin_identity", lambda *_args: LocalIdentity("alice", "premium", "admin", True, "test"))
-    monkeypatch.setattr(notifications, "_apply_owner_env", lambda *_args: "alice")
+    monkeypatch.setattr(notifications, "_apply_owner_env", lambda *_args: "local")
     for key in ("FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_SCHEDULED_CHAT_ID"):
         monkeypatch.delenv(key, raising=False)
     _write_notification_config(
@@ -102,7 +99,7 @@ def test_notifications_test_feishu_uses_app_chat_without_real_network(tmp_path, 
 
     monkeypatch.setattr(notifications.requests, "post", fake_post)
 
-    result = notifications.notifications_test_feishu({"message": "hello"}, authorization="Bearer test-session", x_local_owner="alice")
+    result = notifications.notifications_test_feishu({"message": "hello"})
 
     assert result["ok"] is True
     assert result["targets"] == [
@@ -115,9 +112,7 @@ def test_notifications_test_feishu_uses_app_chat_without_real_network(tmp_path, 
 
 def test_notifications_test_feishu_returns_actionable_app_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(notifications, "MCP_DIR", str(tmp_path / "mcp_server"))
-    from api.routers.local_owner import LocalIdentity
-    monkeypatch.setattr("api.routers.local_owner.require_local_admin_identity", lambda *_args: LocalIdentity("alice", "premium", "admin", True, "test"))
-    monkeypatch.setattr(notifications, "_apply_owner_env", lambda *_args: "alice")
+    monkeypatch.setattr(notifications, "_apply_owner_env", lambda *_args: "local")
     for key in ("FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_SCHEDULED_CHAT_ID"):
         monkeypatch.delenv(key, raising=False)
     _write_notification_config(
@@ -135,7 +130,7 @@ def test_notifications_test_feishu_returns_actionable_app_failure(tmp_path, monk
 
     monkeypatch.setattr(notifications.requests, "post", fake_post)
 
-    result = notifications.notifications_test_feishu({"message": "hello"}, authorization="Bearer test-session", x_local_owner="alice")
+    result = notifications.notifications_test_feishu({"message": "hello"})
 
     assert result["ok"] is False
     assert result["targets"][0]["stage"] == "message"
@@ -144,26 +139,11 @@ def test_notifications_test_feishu_returns_actionable_app_failure(tmp_path, monk
     assert "scheduled_chat_id" in result["targets"][0]["hint"]
 
 
-def test_notifications_test_requires_admin_before_external_send(monkeypatch):
-    def reject(*_args):
-        raise HTTPException(status_code=401, detail="unauthorized")
+def test_notification_preferences_write_uses_local_api_without_session(monkeypatch):
+    patch = {"scheduled_market_report": {"enabled": False}}
+    merged = {"scheduled_market_report": {"enabled": False}}
+    monkeypatch.setattr(notifications, "merge_patch_notification_preferences", lambda value: merged)
 
-    monkeypatch.setattr("api.routers.local_owner.require_local_admin_identity", reject)
-    monkeypatch.setattr(notifications.requests, "post", lambda *_args, **_kwargs: pytest.fail("must not send"))
+    result = notifications.notifications_preferences_put(patch)
 
-    with pytest.raises(HTTPException) as raised:
-        notifications.notifications_test_feishu({"message": "hello"})
-
-    assert raised.value.status_code == 401
-
-
-def test_notification_preferences_write_requires_admin(monkeypatch):
-    def reject(*_args):
-        raise HTTPException(status_code=403, detail="administrator_required")
-
-    monkeypatch.setattr("api.routers.local_owner.require_local_admin_identity", reject)
-
-    with pytest.raises(HTTPException) as raised:
-        notifications.notifications_preferences_put({"scheduled_market_report": {"enabled": False}})
-
-    assert raised.value.status_code == 403
+    assert result == {"ok": True, "preferences": merged}

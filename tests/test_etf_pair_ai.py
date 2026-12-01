@@ -5,8 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from fastapi import HTTPException
-
 from api.services import etf_pair_ai as ai
 
 
@@ -72,14 +70,23 @@ def test_provider_errors(monkeypatch,failure,status):
     assert e.value.status==status and all(j.finished is not None for j in ai._JOBS.values())
 
 
-def test_route_owner_scope(monkeypatch):
+def test_route_uses_fixed_local_owner(monkeypatch):
     from api.routers import auto_trader as routes
-    monkeypatch.setenv('ETF_PAIR_AI_OWNER_ID','alice'); call=Mock(return_value={'cached':False}); monkeypatch.setattr(routes,'score_pair',call)
-    user=SimpleNamespace(owner_id='bob',role='user',is_admin=False)
-    monkeypatch.setattr(routes,'require_entitlement',lambda *args:user)
-    with pytest.raises(HTTPException) as e: routes.etf_pair_research_score(req(),None,None,None)
-    assert e.value.status_code==403 and not call.called
-    user.owner_id='alice'; assert routes.etf_pair_research_score(req(),None,None,None)=={'cached':False}
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    call = Mock(return_value={'cached': False})
+    monkeypatch.setattr(routes, 'score_pair', call)
+    app = FastAPI()
+    app.include_router(routes.router)
+    response = TestClient(app).post(
+        '/auto-trader/pair-research/score',
+        json=req().model_dump(),
+        headers={'X-MT-Local-Owner': 'another-owner'},
+    )
+    assert response.status_code == 200
+    assert response.json() == {'cached': False}
+    call.assert_called_once_with('local', req())
 
 
 def test_background_job_dedup_capacity_and_owner(monkeypatch):

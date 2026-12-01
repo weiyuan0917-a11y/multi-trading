@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.services import strategy_plan_service as service
@@ -18,15 +18,15 @@ def write(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def seed(root: Path) -> dict:
+def seed(root: Path, owner_id: str = "alice") -> dict:
     parameters = {"symbol": "QQQ.US", "strategy_variant": "opening_orb_retest_pro",
                   "option_flow_signal_filter_enabled": True, "option_flow_db_path": "private-path",
                   "option_flow_rt_context": {"secret": "do-not-return"}}
     release = {"release_id": "approval-1", "candidate_id": "candidate-1",
                "config_hash": service._strategy_config_fingerprint(parameters)}
-    scoped = root / "data/owners/alice"
+    scoped = root / f"data/owners/{owner_id}"
     write(scoped / "qqq_0dte/live_worker_config.json", {
-        "owner_id": "alice", "account_id": "account-1", "dry_run": False,
+        "owner_id": owner_id, "account_id": "account-1", "dry_run": False,
         "confirmation_token": "do-not-return", "strategy_config": parameters, "strategy_release": release,
     })
     write(scoped / "agent_strategy_lab/approvals.json", {"approvals": [{
@@ -39,10 +39,10 @@ def seed(root: Path) -> dict:
          "candidates": [{"candidate_id": "candidate-2", "title": "最新研究", "validation": {"passed": True, "mode": "real_option_walk_forward"}}]},
     ]})
     snapshot = scoped / "qqq_0dte/position.json"
-    write(snapshot, {"owner_id": "alice", "account_id": "account-1", "broker_provider": "longbridge",
+    write(snapshot, {"owner_id": owner_id, "account_id": "account-1", "broker_provider": "longbridge",
                      "symbol": "QQQ.US", "saved_at": NOW.isoformat(), "required_symbols": ["QQQ_OPTION"],
                      "open_position": {"side": "long_call", "contracts": 1}})
-    runtime = {"owner_id": "alice", "account_id": "account-1", "broker_provider": "longbridge",
+    runtime = {"owner_id": owner_id, "account_id": "account-1", "broker_provider": "longbridge",
                "last_loop_at": NOW.isoformat(), "status": "ok", "dry_run": False,
                "strategy_release_release_id": "approval-1", "strategy_release_config_hash": release["config_hash"],
                "open_state_snapshot_path": str(snapshot),
@@ -51,7 +51,7 @@ def seed(root: Path) -> dict:
                                                                     "conflict_evidence": ["premium_flow_direction"]}}}
     write(root / ".qqq_0dte_live_worker.runtime.json", runtime)
     write(scoped / "qqq_0dte_quote_collector/runtime/.qqq_0dte_quote_collector.runtime.json",
-          {"owner_id": "alice", "updated_at": NOW.isoformat(), "symbols_collected": 18, "status": "ok"})
+          {"owner_id": owner_id, "updated_at": NOW.isoformat(), "symbols_collected": 18, "status": "ok"})
     return runtime
 
 
@@ -205,27 +205,29 @@ def test_instances_are_separate_and_empty_root_does_not_create_files(tmp_path):
     assert not (tmp_path / "data/owners/alice/qqq_1dte").exists()
 
 
-def test_api_requires_identity_and_has_no_write_endpoint(tmp_path):
+def test_api_is_available_without_login_and_has_no_write_endpoint(tmp_path):
     from api.routers.agent_strategy_lab import router
     app = FastAPI()
     app.include_router(router)
     client = TestClient(app)
-    with patch("api.routers.agent_strategy_lab.require_local_identity", side_effect=HTTPException(401, "unauthorized")):
+    with patch.object(service, "default_root", return_value=tmp_path):
         response = client.get("/agent-strategy-lab/plan-overview")
-    assert response.status_code == 401
+    assert response.status_code == 200
+    assert response.json()["owner_id"] == "local"
     assert client.post("/agent-strategy-lab/plan-overview", json={}).status_code == 405
     assert client.get("/agent-strategy-lab/plan-overview?instance=invalid").status_code == 422
 
 
-def test_api_uses_authenticated_owner(tmp_path):
+def test_api_ignores_owner_header_and_uses_local_data(tmp_path):
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
-    seed(tmp_path)
+    seed(tmp_path, owner_id="local")
     app = FastAPI()
     app.include_router(router)
-    with (patch("api.routers.agent_strategy_lab.require_local_identity", return_value=LocalIdentity("alice", "premium", "user", False, "test")),
-          patch.object(service, "default_root", return_value=tmp_path)):
-        response = TestClient(app).get("/agent-strategy-lab/plan-overview")
+    with patch.object(service, "default_root", return_value=tmp_path):
+        response = TestClient(app).get(
+            "/agent-strategy-lab/plan-overview",
+            headers={"X-MT-Local-Owner": "another-owner"},
+        )
     assert response.status_code == 200
-    assert response.json()["owner_id"] == "alice"
+    assert response.json()["owner_id"] == "local"
     assert response.json()["configuration"]["present"] is True

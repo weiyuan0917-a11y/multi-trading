@@ -56,9 +56,17 @@ def test_cli_exit_drops_url_and_checks_token(monkeypatch,rc):
     assert auth.status('alice')['state']==('valid' if rc==0 else 'not_found')
 
 
-@pytest.mark.parametrize('route',[routes.etf_pair_ai_auth_status, routes.etf_pair_ai_auth_start])
-def test_auth_endpoints_reject_non_owner(monkeypatch,route):
-    monkeypatch.setenv('ETF_PAIR_AI_OWNER_ID','alice')
-    monkeypatch.setattr(routes,'require_entitlement',lambda *args:SimpleNamespace(owner_id='bob',role='user',is_admin=False))
-    with pytest.raises(HTTPException) as err: route(Response(),None,None,None)
-    assert err.value.status_code==403
+def test_broker_auth_routes_use_fixed_local_context(monkeypatch):
+    status = Mock(return_value={'state': 'valid', 'last_login_failed': False})
+    start = Mock(return_value={'state': 'pending'})
+    monkeypatch.setattr(routes.etf_pair_ai_auth, 'status', status)
+    monkeypatch.setattr(routes.etf_pair_ai_auth, 'start', start)
+
+    assert routes.etf_pair_ai_auth_status(Response(), 'Bearer ignored', 'other-owner', 'ignored-key') == {
+        'state': 'valid', 'last_login_failed': False,
+    }
+    assert routes.etf_pair_ai_auth_start(Response(), 'Bearer ignored', 'other-owner', 'ignored-key') == {
+        'state': 'pending',
+    }
+    status.assert_called_once_with('local')
+    start.assert_called_once_with('local')

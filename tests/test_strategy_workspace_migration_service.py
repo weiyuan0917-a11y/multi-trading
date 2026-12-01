@@ -80,17 +80,14 @@ def test_migration_route_defaults_to_read_only_dry_run(tmp_path):
     from unittest.mock import patch
 
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
-
-    _seed(tmp_path)
+    _seed(tmp_path, owner="local")
     app = FastAPI()
     app.include_router(router)
-    identity = LocalIdentity("alice", "premium", "user", False, "test")
-    with patch("api.routers.agent_strategy_lab.require_local_identity", return_value=identity), \
-         patch("api.services.strategy_workspace_migration_service.default_root", return_value=tmp_path):
+    with patch("api.services.strategy_workspace_migration_service.default_root", return_value=tmp_path):
         response = TestClient(app).post("/agent-strategy-lab/workspace-migration/reconcile", json={})
     assert response.status_code == 200
     payload = response.json()
+    assert payload["owner_id"] == "local"
     assert payload["dry_run"] is True
     assert payload["persisted"] is False
 

@@ -168,18 +168,15 @@ def test_workspace_snapshot_route_is_owner_scoped_and_read_only(tmp_path):
     from unittest.mock import patch
 
     from api.routers.agent_strategy_lab import router
-    from api.routers.local_owner import LocalIdentity
-
-    seed(tmp_path)
+    seed(tmp_path, owner="local")
     app = FastAPI()
     app.include_router(router)
-    identity = LocalIdentity("alice", "premium", "user", False, "test")
-    with patch("api.routers.agent_strategy_lab.require_local_identity", return_value=identity), \
-         patch("api.services.strategy_workspace_service.default_root", return_value=tmp_path):
+    with patch("api.services.strategy_workspace_service.default_root", return_value=tmp_path):
         client = TestClient(app)
-        response = client.get("/agent-strategy-lab/workspace-snapshot?instance=0dte&run_id=run-a&candidate_id=plan_2")
+        response = client.get("/agent-strategy-lab/workspace-snapshot?instance=0dte&run_id=run-a&candidate_id=plan_2",
+                              headers={"X-MT-Local-Owner": "another-owner"})
         assert response.status_code == 200
-        assert response.json()["owner_id"] == "alice"
+        assert response.json()["owner_id"] == "local"
         overview = client.get("/agent-strategy-lab/workspace-overview")
         assert overview.status_code == 200
         assert overview.json()["schema"] == "strategy_workspace.overview.v1"
