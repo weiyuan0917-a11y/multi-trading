@@ -8,6 +8,24 @@ MultiTrading is a self-hosted platform for market data, quantitative research, b
 
 The project includes market-data collection, stock and options research, strategy development, backtests, risk controls, worker processes, a web interface, and MCP tools. Supported features depend on the configured data providers and broker SDKs.
 
+## Windows installer / Windows 一键安装
+
+**Download / 下载：** [MultiTradingSetup-V2.0.1.exe](https://github.com/weiyuan0917-a11y/multi-trading/releases/download/V2.0.1/MultiTradingSetup-V2.0.1.exe) · [V2.0.1 release page / 发布页面](https://github.com/weiyuan0917-a11y/multi-trading/releases/tag/V2.0.1)
+
+### 中文
+
+1. 下载上方的 Windows x64 安装包并双击运行，按安装向导完成安装。
+2. 从桌面快捷方式或 Windows 开始菜单启动 MultiTrading。安装包已包含应用运行所需组件，普通用户无需单独安装 Python、Node.js 或 npm。
+3. 首次使用时按应用提示登录或注册；账号鉴权和订阅验证需要联网。
+4. 在应用设置中配置行情数据源和券商账户。建议先使用模拟环境核对配置，再启用实盘交易。券商凭据应妥善保存在本机，不要上传或提交到代码仓库。
+
+### English
+
+1. Download the Windows x64 installer above, open it, and follow the setup wizard.
+2. Launch MultiTrading from the desktop shortcut or Windows Start menu. The installer bundles the components required to run the application; a separate Python, Node.js, or npm installation is not required for normal use.
+3. On first launch, sign in or create an account when prompted. Account authentication and subscription verification require an internet connection.
+4. Configure market-data providers and broker accounts in the application settings. Check your configuration in a simulated environment before enabling live trading. Keep broker credentials on your own machine and out of the source repository.
+
 ## Run locally
 
 Use Python 3.11 or newer and Node.js. From the repository root:
