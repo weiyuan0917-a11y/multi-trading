@@ -51,6 +51,15 @@ MultiTrading is a self-hosted workstation for market-data collection, stock and 
 | Web 工作站与 MCP | 通过 Next.js 工作站和 MCP 工具访问研究、行情及交易相关功能。 | Access research, market-data, and trading features through the Next.js workstation and MCP tools. |
 | QQQ 行情采集器 | 独立采集 QQQ 行情、历史 K 线及 0DTE 期权快照；该采集器只读取行情，不提交订单。 | A standalone collector for QQQ quotes, historical bars, and 0DTE option snapshots. It reads market data and does not submit orders. |
 
+
+## 📅 财经预告滚动播报
+
+控制台提供财经预告滚动条，集中展示未来 48 小时或未来一周内的重要可预见事件，包括宏观经济数据公布、央行活动和公司财报。支持美国、香港及全球市场范围，并可按个人持仓筛选相关事件。
+
+事件来源包括 Longbridge 行情/资讯接口，以及纽约联储、美国经济分析局（BEA）、美联储、Nasdaq 和公司投资者关系日历。每条事件展示市场、预计时间、事件类别和来源状态；时间为来源提供的预告时间，来源延迟或暂不可用时会显示更新时间状态。
+
+可在设置中开启持仓相关事件和声音提醒；声音提醒仅在启用后播放。财经预告 API：`GET /market/finance-calendar?scope=global&window=48h`，支持 `window=7d`，美国财报关注标的可通过 `CALENDAR_EARNINGS_SYMBOLS` 配置。
+
 ---
 
 ## 🗂️ 项目结构 / Project Structure
