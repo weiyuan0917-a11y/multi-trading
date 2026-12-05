@@ -81,7 +81,7 @@ function MarketView({market,longSymbol,shortSymbol}:Legs) {
   const validReferenceQuote = validQuote(referenceQuote) ? referenceQuote : undefined;
   const indexAsOf = lastIndex ? period === "1d" ? lastIndex.date.slice(0,10) : marketTime(lastIndex.date,market) : "";
   return <>
-    <div className={`grid grid-cols-1 gap-2 ${ref ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>{legs.map((s,i)=>{
+    <div className={`grid grid-cols-1 gap-2 ${ref ? "@md:grid-cols-3" : "@xs:grid-cols-2"}`}>{legs.map((s,i)=>{
       const live = feed.quotes[s];
       const q = validQuote(live) ? live : data?.items?.find(item=>item.symbol === s);
       const available = validQuote(q);

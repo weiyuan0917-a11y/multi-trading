@@ -93,7 +93,7 @@ export default function EtfPairsPage() {
   const savedPairs = data?.pair_trading?.config?.pairs ?? data?.config?.pair_trading?.pairs ?? {};
   const scan = worker?.last_scan_summary;
   return <><AutoTradingTabs /><PageShell className="space-y-4">
-    <header className="panel flex flex-wrap items-start justify-between gap-4 p-5"><div><div className="mb-2 flex flex-wrap items-center gap-2"><h1 className="text-2xl font-semibold text-slate-100">ETF 配对交易</h1><span className={`rounded-full px-2.5 py-1 text-xs ${pairEnabled ? "bg-emerald-500/15 text-emerald-200" : "bg-slate-700 text-slate-300"}`}>{pairEnabled ? "已启用" : "未启用"}</span><span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">配对 Worker {workerRunning ? "运行中" : "已停止"}</span></div><p className="max-w-3xl text-sm text-slate-400">配置同一主题的多空 ETF，按盘中信号择一条腿开仓，支持评分开仓、独立止盈止损和收盘前强制平仓。</p></div><div className="flex gap-2"><button className="btn-secondary" onClick={() => { void mutate(); void mutateWorker(); }}>刷新状态</button><button className="btn-primary" disabled={saving} onClick={save}>{saving ? "保存中…" : "保存配置"}</button></div></header>
+    <header className="panel flex flex-wrap items-start justify-between gap-4 p-5"><div><div className="mb-2 flex flex-wrap items-center gap-2"><h1 className="text-2xl font-semibold text-slate-100">ETF 配对交易</h1><span className={`rounded-full px-2.5 py-1 text-xs ${pairEnabled ? "bg-emerald-500/15 text-emerald-200" : "bg-slate-700 text-slate-300"}`}>{pairEnabled ? "已启用" : "未启用"}</span><span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">配对 Worker {workerRunning ? "运行中" : "已停止"}</span></div><p className="max-w-3xl text-sm text-slate-400">配置同一主题的多空 ETF，按盘中信号择一条腿开仓，支持评分开仓、独立止盈止损和收盘前强制平仓。</p></div><div className="flex flex-wrap gap-2"><a className="btn-secondary" href="#etf-pair-pool">查看配对池</a><button className="btn-secondary" onClick={() => { void mutate(); void mutateWorker(); }}>刷新状态</button><button className="btn-primary" disabled={saving} onClick={save}>{saving ? "保存中…" : "保存配置"}</button></div></header>
     <section className="panel grid gap-5 p-5 lg:grid-cols-2">
       <div className="space-y-3"><h2 className="text-lg font-semibold">分阶段执行与信号</h2><p className="text-xs leading-5 text-slate-400">默认影子模式只记录决策、不生成订单。按影子 → 模拟 → 人工确认 → 小额自动逐级验证；小额自动仍需账户自动执行及配对安全开关同时放行。</p>
         <label className="space-y-1"><span className="field-label">运行阶段</span><select className={inputClass} value={draft.execution_mode} onChange={(e) => update("execution_mode", e.target.value as PairConfig["execution_mode"])}><option value="shadow">影子（仅观察）</option><option value="paper">模拟（含滑点）</option><option value="manual">人工确认（待审批信号）</option><option value="small_auto">小额自动（受安全开关限制）</option></select></label>
@@ -115,10 +115,6 @@ export default function EtfPairsPage() {
       <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">运行与时段</h2><p className="text-sm text-slate-400">以下三个时间均按配对所在市场计算：美股用美东时间（自动切换夏令时），港股用香港时间，A 股用北京时间。</p><div className="flex flex-wrap gap-x-6 gap-y-3"><Toggle label="启用 ETF 配对策略" checked={draft.enabled} onChange={(v) => update("enabled", v)} /><Toggle label="单腿持仓（不同时持有多空腿）" checked={draft.one_leg_only} onChange={(v) => update("one_leg_only", v)} /><Toggle label="禁止隔夜持仓" checked={draft.no_overnight} onChange={(v) => update("no_overnight", v)} /></div><div className="grid gap-3 sm:grid-cols-3"><Field label="允许开仓" type="time" value={draft.session_start} onChange={(v) => update("session_start", String(v))} /><Field label="停止新开仓" type="time" value={draft.stop_new_entries} onChange={(v) => update("stop_new_entries", String(v))} /><Field label="强制平仓时间" type="time" value={draft.force_flat} onChange={(v) => update("force_flat", String(v))} /></div></section>
       <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">信号与执行参数</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Field label="最低入场评分（0–1）" value={draft.min_score} min={0} step="0.01" onChange={(v) => update("min_score", Number(v))} /><Field label="多空评分差" value={draft.min_score_gap} min={0} step="0.01" onChange={(v) => update("min_score_gap", Number(v))} /><Field label="中性区间" value={draft.neutral_band} min={0} step="0.01" onChange={(v) => update("neutral_band", Number(v))} /><Field label="确认 K 线数" value={draft.confirmation_bars} min={1} step="1" onChange={(v) => update("confirmation_bars", Number(v))} /><Field label="冷却时间（分钟）" value={draft.cooldown_minutes} min={0} step="1" onChange={(v) => update("cooldown_minutes", Number(v))} /><Field label="每日最多交易次数" value={draft.max_trades_per_day} min={1} step="1" onChange={(v) => update("max_trades_per_day", Number(v))} /><Field label="最大点差（bps）" value={draft.max_spread_bps} min={0} step="1" onChange={(v) => update("max_spread_bps", Number(v))} /><Field label="最大报价延迟（秒）" value={draft.max_quote_age_seconds} min={0} step="0.1" onChange={(v) => update("max_quote_age_seconds", Number(v))} /></div></section>
       <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">平仓与风险规则</h2><p className="text-xs text-slate-400">硬止损、止盈、最长持仓时间和收盘强平用于保护仓位。</p><div className="grid gap-3 sm:grid-cols-3"><Field label="硬止损（%）" value={draft.hard_stop_pct} min={0} step="0.1" onChange={(v) => update("hard_stop_pct", Number(v))} /><Field label="止盈（%）" value={draft.take_profit_pct} min={0} step="0.1" onChange={(v) => update("take_profit_pct", Number(v))} /><Field label="最长持仓（分钟）" value={draft.time_stop_minutes} min={1} step="1" onChange={(v) => update("time_stop_minutes", Number(v))} /></div></section>
-      <section className="panel space-y-4 p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-semibold">ETF 配对池</h2><p className="text-xs text-slate-400">每行代表一个可独立启停的多空 ETF 配对。</p></div><div className="flex gap-2"><button className="btn-secondary" onClick={() => addRow(true)}>添加 SOXL / SOXS 示例</button><button className="btn-secondary" onClick={() => addRow()}>添加配对</button></div></div>
-      {rows.length === 0 ? <div className="rounded-lg border border-dashed border-slate-700 p-5 text-sm text-slate-400">配对池为空，添加一组多空 ETF 后再启用策略。</div> : <div className="space-y-3">{rows.map((r, i) => <div key={r.id} className="grid gap-3 rounded-xl border border-slate-700/70 bg-slate-950/40 p-3 sm:grid-cols-[100px_1fr_1fr_auto_auto] sm:items-end"><label className="space-y-1"><span className="field-label">市场</span><select className={inputClass} value={r.market} onChange={(e) => updateRow(i, { market: e.target.value as Market })}><option value="us">美国</option><option value="hk">香港</option><option value="cn">中国</option></select></label><Field label="做多 ETF" type="text" value={r.long_symbol} onChange={(v) => updateRow(i, { long_symbol: String(v) })} /><Field label="做空 ETF" type="text" value={r.short_symbol} onChange={(v) => updateRow(i, { short_symbol: String(v) })} /><Toggle label="启用" checked={r.enabled} onChange={(v) => updateRow(i, { enabled: v })} /><button className="btn-secondary text-rose-200" onClick={() => { setRows((old) => old.filter((_, j) => j !== i)); setDirty(true); }}>删除</button>
-        <PairMarketPanel market={r.market} longSymbol={r.long_symbol} shortSymbol={r.short_symbol} />
-        <PairResearch key={JSON.stringify([r.market, r.long_symbol, r.short_symbol])} market={r.market} long_symbol={r.long_symbol} short_symbol={r.short_symbol} /></div>)}</div>}</section>
     </div><aside className="space-y-4">
       <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">实时状态</h2><div className="grid grid-cols-2 gap-2 text-sm"><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">策略引擎</div><div className="mt-1">{pairEnabled ? "已启用" : "未启用"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">独立后台任务</div><div className="mt-1">{workerRunning ? "运行中" : "已停止"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">执行阶段</div><div className="mt-1">{modeLabel(data?.pair_trading?.config?.execution_mode ?? data?.config?.pair_trading?.execution_mode)}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">活动配对</div><div className="mt-1">{activeStates.length}</div></div></div><div className="flex gap-2"><button className="btn-primary" disabled={workerBusy || workerRunning || !pairEnabled} onClick={() => void controlWorker("start")}>{workerBusy && !workerRunning ? "启动中…" : "启动配对 Worker"}</button><button className="btn-secondary" disabled={workerBusy || !workerRunning} onClick={() => void controlWorker("stop")}>{workerBusy && workerRunning ? "停止中…" : "停止 Worker"}</button></div>{worker?.last_error ? <p className="text-sm text-rose-300">Worker 错误：{reasonLabel(worker.last_error)}</p> : null}<p className="text-xs text-slate-500">扫描间隔：{worker?.scan_interval_seconds ?? 15} 秒；市场：{(worker?.markets || []).map(marketLabel).join(", ") || "—"}</p><div className="rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100">小额自动必须同时满足 auto_execute 与“配对实盘安全开关”。影子/模拟/人工模式不会自行提交实盘订单。</div></section>
       <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">配对持仓状态</h2>{activeStates.length === 0 ? <p className="text-sm text-slate-400">当前无配对状态数据。</p> : activeStates.map(([id, state]) => <div key={id} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm"><span className="truncate text-slate-300">{pairName(id, savedPairs)}</span><span className="text-cyan-200">{stateLabel(typeof state === "string" ? state : state?.state || state?.position)}</span></div>)}</section>
@@ -133,5 +129,47 @@ export default function EtfPairsPage() {
       </section>
       <section className="panel space-y-2 p-5"><h2 className="text-lg font-semibold">运行逻辑</h2><ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-slate-400"><li>每个配对最多持有一条腿，反向前先平仓。</li><li>评分、确认 K 线、点差和报价时效过滤开仓。</li><li>止损、止盈、最长持仓或强平时间触发退出。</li><li>由独立 ETF 配对后台任务按配置市场周期扫描；启动前请先保存已启用的配对池。</li></ul></section>
     </aside></div>
+    <section id="etf-pair-pool" aria-labelledby="pair-pool-heading" className="panel min-w-0 scroll-mt-40 space-y-4 p-4 sm:p-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="pair-pool-heading" className="text-lg font-semibold">ETF 配对池 <span className="text-sm font-normal text-slate-400">{rows.length} 组</span></h2>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary" onClick={() => addRow(true)}>添加 SOXL / SOXS 示例</button>
+          <button type="button" className="btn-secondary" onClick={() => addRow()}>添加配对</button>
+        </div>
+      </header>
+      {rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-700 p-5 text-sm text-slate-400">配对池为空，添加一组多空 ETF 后再启用策略。</div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,25rem),1fr))] items-start gap-4">
+          {rows.map((row, index) => (
+            <article key={row.id} className="@container min-w-0 space-y-4 rounded-xl border border-slate-700/70 bg-slate-950/40 p-4">
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/70 pb-3">
+                <h3 className="min-w-0 break-words text-base font-semibold text-slate-100">
+                  {row.long_symbol || row.short_symbol ? `${row.long_symbol || '—'} / ${row.short_symbol || '—'}` : '新配对'}
+                </h3>
+                <Toggle label="启用" checked={row.enabled} onChange={(enabled) => updateRow(index, { enabled })} />
+              </header>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <label className="space-y-1"><span className="field-label">市场</span>
+                  <select className={inputClass} value={row.market} onChange={(e) => updateRow(index, { market: e.target.value as Market })}>
+                    <option value="us">美国</option><option value="hk">香港</option><option value="cn">中国</option>
+                  </select>
+                </label>
+                <button type="button" className="btn-secondary text-rose-200" onClick={() => {
+                  setRows((old) => old.filter((pair) => pair.id !== row.id));
+                  setDirty(true);
+                }}>删除配对</button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="做多 ETF" type="text" value={row.long_symbol} onChange={(v) => updateRow(index, { long_symbol: String(v) })} />
+                <Field label="做空 ETF" type="text" value={row.short_symbol} onChange={(v) => updateRow(index, { short_symbol: String(v) })} />
+              </div>
+              <PairMarketPanel market={row.market} longSymbol={row.long_symbol} shortSymbol={row.short_symbol} />
+              <PairResearch key={JSON.stringify([row.market, row.long_symbol, row.short_symbol])} market={row.market} long_symbol={row.long_symbol} short_symbol={row.short_symbol} />
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   </PageShell></>;
 }
