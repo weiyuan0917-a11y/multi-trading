@@ -1,0 +1,29 @@
+.shell { position:sticky;top:0;z-index:15;min-width:0;margin:0 0 .8rem;background:#101c27;color:#e2edf3;border:1px solid #304753;border-left:3px solid #50d3be;border-radius:6px;box-shadow:0 4px 16px #04090e30;font-size:13px; }
+.bar,.brand,.controls,.sequence,.track {display:flex;align-items:center;}
+.bar {min-height:44px;gap:14px;padding:5px 12px;}
+.brand {gap:6px;color:#91e6d6;font-weight:700;white-space:nowrap;}
+.brand select {width:auto;font:inherit;font-size:12px;color:inherit;background:#122830;border:1px solid #3e7069;border-radius:4px;padding:3px 5px;cursor:pointer;}
+.brand select:focus-visible {outline:2px solid #91e6d6;outline-offset:2px;}
+.lead {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lead strong {color:#91e6d6;margin-right:8px;font-variant-numeric:tabular-nums;}
+.lead small,.details small {display:block;color:#bbcbd2;font-size:11px;}
+.shell[data-urgent] {border-left-color:#ffbb58;}
+.shell[data-urgent] .lead strong,.warn {color:#ffca76;}
+.viewport {min-width:0;flex:1;overflow:hidden;border-left:1px solid #304753;color:#c0d3db;}
+.track {width:max-content;animation:scroll linear infinite;}
+.viewport:hover .track {animation-play-state:paused;}
+.sequence {gap:28px;padding-right:28px;white-space:nowrap;}
+@keyframes scroll {to {transform:translateX(-50%);}}
+.controls {gap:4px;margin-left:auto;flex:none;}
+.controls button {padding:5px 8px;color:#c4eee8;border-radius:4px;white-space:nowrap;}
+.controls button:hover,.controls button:focus-visible {background:#233940;}
+.details {position:relative;border-top:1px solid #304753;padding:12px 16px;max-height:45vh;overflow:auto;}
+.caption {color:#9bc3ca;font-size:11px;letter-spacing:.05em;}
+.details ol {margin:4px 0 12px;padding:0;list-style:none;}
+.details li {display:flex;align-items:center;gap:12px;border-bottom:1px solid #2b3944;padding:8px 0;}
+.details li div {flex:1;}.details a {color:#7ddacc;}.health {display:flex;gap:6px 16px;flex-wrap:wrap;font-size:11px;color:#afbdc5;margin-top:4px;}
+@media (prefers-reduced-motion:reduce) {.track {animation:none;}}
+@media(max-width:850px) {.bar{flex-wrap:wrap;gap:6px 10px}.lead{flex:1}.viewport{order:4;flex:1 0 100%}.controls {font-size:12px}.details li {flex-wrap:wrap}.details li div {min-width:55%}}
+
+.controls button[aria-pressed="true"] {background:#21443f;color:#aaf5e7;}
+@media(max-width:650px) {.bar{align-items:center}.lead{order:3;flex:1 0 100%}.controls{margin-left:0;flex-wrap:wrap}.brand{flex-wrap:wrap}.viewport{max-width:100%}}

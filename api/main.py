@@ -203,6 +203,7 @@ from api.services.worker_instance_registry import (
     get_worker_instance_registry,
     multi_account_live_workers_enabled,
 )
+from api.routers.finance_calendar import router as finance_calendar_router
 from api.routers import (
     agent_strategy_lab_router,
     audit_router,
@@ -11556,6 +11557,7 @@ app.include_router(notifications_router)
 app.include_router(fees_risk_router)
 app.include_router(market_data_router)
 app.include_router(market_news_router)
+app.include_router(finance_calendar_router)
 app.include_router(options_trade_router)
 app.include_router(qqq_0dte_quote_collector_router)
 app.include_router(qqq_0dte_strategy_router)
