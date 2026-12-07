@@ -89,6 +89,7 @@ def test_pair_scan_reopens_store_and_shares_tail_with_live_entry(tmp_path, monke
     def service():
         svc = object.__new__(AutoTraderService)
         svc._lock = RLock()
+        svc._account_context_provider = lambda: dict(owner_id='test', broker_provider='longbridge', account_id='sim')
         svc._config = {}
         svc._scan_bars_cache = {}
         svc._pair_bar_store = PairBarStore(tmp_path, lambda: 'test')

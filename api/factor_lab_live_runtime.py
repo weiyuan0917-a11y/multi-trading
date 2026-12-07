@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from math import isfinite
+import re
 
 from fastapi import HTTPException
 from filelock import Timeout
@@ -28,10 +29,40 @@ def integer(value):
     return int(parsed)
 
 
+class BrokerInventoryQueryError(RuntimeError):
+    """Safe, stage-specific failure for the account inventory preflight."""
+
+    def __init__(self, stage, cause_or_code):
+        if isinstance(cause_or_code, BaseException):
+            code = next((getattr(cause_or_code, name, None) for name in ("code", "error_code", "status_code")
+                         if getattr(cause_or_code, name, None) is not None), None)
+            if not isinstance(code, (str, int)) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", str(code)):
+                code = type(cause_or_code).__name__
+        else:
+            code = str(cause_or_code)
+        self.stage = str(stage)
+        self.code = str(code)
+        super().__init__(f"broker_inventory_{self.stage}_failed:{self.code}")
+
+
+def _inventory_query(stage, callback):
+    try:
+        return callback()
+    except BrokerInventoryQueryError:
+        raise
+    except Exception as exc:
+        raise BrokerInventoryQueryError(stage, exc) from exc
+
+
 def order_dict(row):
     return {"order_id": str(row.order_id), "symbol": str(row.symbol).upper(), "side": status_name(row.side),
             "quantity": integer(row.quantity if hasattr(row, "quantity") else row.submitted_quantity),
             "filled_quantity": integer(row.executed_quantity if hasattr(row, "executed_quantity") else row.executed_qty),
+            "order_type": status_name(getattr(row, "order_type", "")),
+            "trigger_status": status_name(getattr(row, "trigger_status", "")),
+            "trigger_price": str(getattr(row, "trigger_price", None) or 0),
+            "tif": status_name(getattr(row, "time_in_force", "")),
+            "outside_rth": status_name(getattr(row, "outside_rth", "")),
             "status": status_name(row.status), "remark": str(getattr(row, "remark", "")),
             "price": number(getattr(row, "price", None) or getattr(row, "submitted_price", 0) or 0),
             "avg_fill_price": number(getattr(row, "executed_price", 0) or 0)}
@@ -83,23 +114,26 @@ class LiveBroker:
     def inventory(self):
         """Read the complete account order/stock inventory without quote or cash calls."""
         from longbridge.openapi import OrderStatus
-        today = list(self.m.broker_get_today_orders(self.tctx))
+        today = _inventory_query("today_orders", lambda: list(self.m.broker_get_today_orders(self.tctx)))
         pending_statuses = [getattr(OrderStatus, name) for name in dir(OrderStatus)
                             if not name.startswith("_") and status_name(name) not in TERMINAL]
         # No implicit 90-day default: include older unfilled GTC orders too.
-        history = list(self.tctx.history_orders(status=pending_statuses,
-            start_at=datetime(2000, 1, 1, tzinfo=timezone.utc), end_at=datetime.now(timezone.utc)))
+        history = _inventory_query("history_orders", lambda: list(self.tctx.history_orders(status=pending_statuses,
+            start_at=datetime(2000, 1, 1, tzinfo=timezone.utc), end_at=datetime.now(timezone.utc))))
         if len(today) >= 1000 or len(history) >= 1000:
-            raise LiveError("broker_order_list_may_be_truncated")
-        orders = {row["order_id"]: row for raw in today + history for row in [order_dict(raw)]}
+            raise BrokerInventoryQueryError("history_orders", "result_may_be_truncated")
+        orders = _inventory_query("order_data", lambda: {row["order_id"]: row for raw in today + history for row in [order_dict(raw)]})
         open_orders = sorted([row for row in orders.values() if row["status"] not in TERMINAL], key=lambda row: row["order_id"])
-        positions = {}
-        for channel in self.m.broker_get_stock_positions(self.tctx).channels:
-            for row in channel.positions:
-                symbol = str(row.symbol).upper()
-                current = positions.setdefault(symbol, {"quantity": 0, "available_quantity": 0})
-                current["quantity"] += integer(row.quantity)
-                current["available_quantity"] += integer(row.available_quantity)
+        def read_positions():
+            positions = {}
+            for channel in self.m.broker_get_stock_positions(self.tctx).channels:
+                for row in channel.positions:
+                    symbol = str(row.symbol).upper()
+                    current = positions.setdefault(symbol, {"quantity": 0, "available_quantity": 0})
+                    current["quantity"] += integer(row.quantity)
+                    current["available_quantity"] += integer(row.available_quantity)
+            return positions
+        positions = _inventory_query("positions", read_positions)
         return {"positions": positions, "open_orders": open_orders}
 
     def account(self, symbols):

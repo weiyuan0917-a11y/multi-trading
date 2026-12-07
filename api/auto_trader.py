@@ -61,7 +61,10 @@ from api.etf_pair_portfolio import (
     normalize_pair_pool,
     run_pair_portfolio_backtest,
 )
+from dataclasses import asdict, replace
+from api.etf_pair_recovery import PairJournal, broker_snapshot, managed_positions, recovery_summary, scope_key, worker_session
 from api.etf_pair_trading import (
+    PairConfig,
     PairTradingController,
     mtf_proxy_for_pair,
     normalize_pair_trading_config,
@@ -1096,6 +1099,7 @@ class AutoTraderService:
         self._risk_state_writable = bool(signal_store_writable)
         self._scan_audit_context = scan_audit_context
         self._account_context_provider = account_context
+        self._pair_journal = PairJournal()
         self._lock = threading.RLock()
         self._scan_lock = threading.Lock()
         self._running = False
@@ -2930,6 +2934,7 @@ class AutoTraderService:
         strategy_info: dict[str, Any],
         confirmation_token: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        pair_recovery: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """执行交易（带风控）"""
         if _is_us_option_symbol(symbol):
@@ -3034,6 +3039,24 @@ class AutoTraderService:
                 "manual_review_required": False,
             }
 
+        if pair_recovery:
+            try:
+                scope = scope_key(account_context)
+                session = worker_session.get()
+                if scope != pair_recovery['scope'] or (session and (scope != session[0] or session[1].is_set())):
+                    raise ValueError('pair_worker_account_changed_or_stopped')
+                pair = PairConfig(**pair_recovery['config'])
+                snapshot, ledger = broker_snapshot(self._pair_journal, scope, pair.market)
+                legs = managed_positions(pair, snapshot, ledger, purpose=action, sell_symbol=symbol)
+                quantities = {pair.long_symbol: legs[0]['quantity'], pair.short_symbol: legs[1]['quantity']}
+                if symbol not in quantities or (action == 'sell' and quantity > quantities[symbol]) or (action == 'buy' and any(quantities.values())):
+                    raise ValueError('pair_position_mismatch')
+                if scope_key(self._account_context()) != scope or (session and session[1].is_set()):
+                    raise ValueError('pair_worker_account_changed_or_stopped')
+                self._pair_journal.reserve(scope, pair.pair_id, pair_recovery['config'], idempotency_key, symbol, action, quantity)
+            except Exception as exc:
+                return {'success': False, 'error': str(exc), 'submission_outcome': 'not_submitted'}
+
         # 从调用券商提交接口开始，任何无明确响应的异常都按“结果未知”处理。
         try:
             if token:
@@ -3087,6 +3110,10 @@ class AutoTraderService:
                         or (bool(result.get("success")) and not result.get("order_id"))
                     )
                 )
+                if pair_recovery:
+                    unknown = unknown or not isinstance(result, dict) or result.get('submission_outcome') != 'not_submitted'
+                    if not unknown:
+                        self._pair_journal.acknowledge(idempotency_key, unsent=True)
                 return {
                     "success": False,
                     "error": err,
@@ -3095,6 +3122,8 @@ class AutoTraderService:
                     "manual_review_required": unknown,
                 }
             
+            if pair_recovery and result.get('order_id'):
+                self._pair_journal.acknowledge(idempotency_key, str(result['order_id']))
             # 更新交易计数
             with self._lock:
                 self._daily_trade_count += 1
@@ -3361,6 +3390,13 @@ class AutoTraderService:
             s = self._signals.get(signal_id)
             if not s:
                 return {"ok": False, "error": "signal_not_found", "signal_id": signal_id}
+            if s.get('pair_recovery'):
+                try:
+                    current_scope = scope_key(self._account_context())
+                except ValueError:
+                    current_scope = None
+                if not current_scope or current_scope != s['pair_recovery']['scope']:
+                    return {'ok': False, 'error': 'pair_account_scope_mismatch', 'signal_id': signal_id}
             order_id = str(s.get("order_id") or "").strip()
         if not order_id:
             if str(s.get("status") or "").strip().lower() == "submission_unknown":
@@ -3383,6 +3419,8 @@ class AutoTraderService:
                             continue
                         side = str(row.get("side") or row.get("action") or "").strip().lower()
                         side = "buy" if "buy" in side else "sell" if "sell" in side else side
+                        if s.get('pair_trading') and row.get('remark') != 'mt-' + signal_id:
+                            continue
                         if side == action and str(row.get("order_id") or "").strip():
                             matches.append(row)
                     if len(matches) == 1:
@@ -4432,7 +4470,8 @@ class AutoTraderService:
         self._persist_signals_to_disk()
         
         # 立即执行交易
-        exec_result = self._execute_trade_with_risk_control(action, symbol, quantity, strategy_row)
+        dispatch = {'idempotency_key': sid, 'pair_recovery': extra['pair_recovery']} if extra and extra.get('pair_recovery') else {}
+        exec_result = self._execute_trade_with_risk_control(action, symbol, quantity, strategy_row, **dispatch)
         if exec_result.get("success"):
             trade_record = exec_result.get("trade_record") if isinstance(exec_result.get("trade_record"), dict) else {}
             submitted_qty = _safe_int(trade_record.get("submitted_quantity"), _safe_int(trade_record.get("quantity"), int(quantity)))
@@ -5293,6 +5332,8 @@ class AutoTraderService:
         auto_execute: bool,
         dry_run_mode: bool,
     ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+        if cfg.get('_pair_recovery'):
+            extra = {**extra, 'pair_recovery': cfg['_pair_recovery']}
         if quantity <= 0:
             return None, {"symbol": symbol, "action": action, "result": "skipped", "reason": "zero_quantity"}
         try:
@@ -5377,9 +5418,40 @@ class AutoTraderService:
         scan_created_by_side = {"buy": 0, "sell": 0}
         skipped = {"score_error": 0, "no_signal": 0, "has_active_signal": 0, "exception": 0, "duplicate_guard": 0, "ml_filter": 0, "no_position": 0}
         report_pair_progress("positions", kline=cfg["kline"])
-        positions_ok, positions_reason, positions = self._positions_confirmed()
+        positions_ok, positions_reason, positions = True, None, {}
         rollout_mode = str(pair_cfg.get("execution_mode", "shadow"))
-        if rollout_mode == "paper":
+        journal = getattr(self, '_pair_journal', None)
+        protected = journal is not None and (rollout_mode == 'manual' or (rollout_mode == 'small_auto' and not dry_run_mode))
+        if worker_session.get() is not None:
+            pair_configs = [p for p in pair_configs if p.pair_id in pair_cfg['pairs']]
+        retired = set()
+        inventory_recovery = None
+        if protected:
+            try:
+                scope = scope_key(self._account_context())
+                owner, broker, account = json.loads(scope)
+                legacy_path = auto_trader_worker_positions_path(owner, account, broker)
+                legacy = _load_worker_positions_ledger(legacy_path)
+                if legacy['positions']:
+                    with self._lock:
+                        old_signals = {key: dict(value) for key, value in self._signals.items()}
+                    journal.seed_legacy(scope, {p.pair_id: asdict(p) for p in pair_configs}, old_signals, legacy)
+                snapshot, ledger = broker_snapshot(journal, scope, current_market)
+                for pid, rec in ledger.items():
+                    saved = PairConfig(**rec['config'])
+                    if saved.market != current_market:
+                        continue
+                    match = next((p for p in pair_configs if p.pair_id == pid), None)
+                    if not match or not match.enabled or (match.long_symbol, match.short_symbol) != (saved.long_symbol, saved.short_symbol):
+                        pair_configs = [p for p in pair_configs if p.pair_id != pid] + [replace(saved, enabled=True)]
+                        retired.add(pid)
+                pair_configs.sort(key=lambda p: p.pair_id not in ledger)
+            except Exception as exc:
+                inventory_recovery = getattr(exc, 'recovery', None)
+                positions_ok, positions_reason = False, str(exc)
+        elif rollout_mode != 'paper' and not (rollout_mode == 'small_auto' and dry_run_mode):
+            positions_ok, positions_reason, positions = self._positions_confirmed()
+        else:
             # Paper positions must be read from the simulator, never from the live account.
             positions = {"positions": [dict(row) for row in self._simulated_positions if isinstance(row, dict)]}
             positions_ok, positions_reason = True, "paper_simulator"
@@ -5387,14 +5459,23 @@ class AutoTraderService:
             decision_log.append({"result": "kill", "reason": f"positions_unavailable:{positions_reason}"})
         for pair in pair_configs:
             if not positions_ok:
-                decision_log.append({"pair_id": pair.pair_id, "action": "kill", "result": "blocked", "reason": f"positions_unavailable:{positions_reason}"})
+                decision_log.append({"pair_id": pair.pair_id, "action": "kill", "result": "blocked", "reason": f"positions_unavailable:{positions_reason}", "recovery": inventory_recovery})
                 continue
             if not pair.enabled:
                 decision_log.append({"pair_id": pair.pair_id, "action": "hold", "reason": "pair_disabled"})
                 continue
             try:
-                long_pos = self._pair_position_snapshot(pair.long_symbol, positions)
-                short_pos = self._pair_position_snapshot(pair.short_symbol, positions)
+                if protected:
+                    cfg = {**cfg, '_pair_recovery': {'scope': scope, 'config': asdict(pair)}}
+                    recovery = recovery_summary(pair, snapshot, ledger, pair.pair_id in retired)
+                    try:
+                        long_pos, short_pos = managed_positions(pair, snapshot, ledger)
+                    except ValueError as exc:
+                        decision_log.append({'pair_id': pair.pair_id, 'action': 'hold', 'result': 'blocked', 'reason': str(exc), 'recovery': recovery})
+                        continue
+                else:
+                    long_pos = self._pair_position_snapshot(pair.long_symbol, positions)
+                    short_pos = self._pair_position_snapshot(pair.short_symbol, positions)
                 long_qty = int(long_pos.get("quantity") or 0)
                 short_qty = int(short_pos.get("quantity") or 0)
                 if long_qty > 0 and short_qty > 0:
@@ -5470,6 +5551,11 @@ class AutoTraderService:
                         "neutral_band": pair.neutral_band, "required_bars": pair.entry_confirmation_count,
                     },
                 }
+                if protected:
+                    log_row['recovery'] = recovery
+                    if pair.pair_id in retired and decision.action in {'open_long', 'open_short'}:
+                        decision_log.append({**log_row, 'result': 'blocked', 'reason': 'pair_exit_only'})
+                        continue
                 if use_mtf:
                     if mtf is not None:
                         log_row['mtf_entry'] = mtf
@@ -5487,7 +5573,24 @@ class AutoTraderService:
                 elif rollout_mode == "paper":
                     pair_auto_execute = False
                 elif rollout_mode == "small_auto":
-                    pair_auto_execute = pair_auto_execute and not pair_mode_execution_forced_off
+                    pair_auto_execute = pair_auto_execute and not pair_mode_execution_forced_off and not dry_run_mode
+                if protected and held_symbol:
+                    stop = recovery.get('stop') or {}
+                    active_stop = bool(stop and not stop['done'])
+                    live_worker = rollout_mode == 'small_auto' and pair_auto_execute and not pair_dry_run and worker_session.get() is not None
+                    # Preserve the exit request across a confirmed cancellation/restart.
+                    if live_worker and decision.action == 'hold' and stop.get('done') and stop.get('cancelling'):
+                        decision = replace(decision, action='close', reason='pair_stop_exit_resume', held_symbol=held_symbol)
+                        log_row.update(action='close', reason=decision.reason)
+                    closing = decision.action == 'close'
+                    if live_worker and pair.market == 'us' and ((closing and active_stop) or
+                            (decision.action == 'hold' and pair_cfg.get('broker_stop_enabled') and not stop)):
+                        from api.etf_pair_stop import sync_stop
+                        log_row['stop_notice'] = sync_stop(self, journal, scope, pair, held_symbol,
+                            closing=closing, stop=stop, root=_ROOT)
+                    if closing and active_stop:
+                        decision_log.append({**log_row, 'result': 'blocked', 'reason': 'pair_stop_wait_terminal'})
+                        continue
                 if decision.action in {"open_long", "open_short"}:
                     target_symbol = decision.target_symbol or (pair.long_symbol if decision.target_side == "long" else pair.short_symbol)
                     target_row = long_row if decision.target_side == "long" else short_row
@@ -6736,6 +6839,8 @@ class AutoTraderService:
                 return {"success": False, "duplicate": True, "queued": True, "error": "signal_already_executing", "signal": dict(s)}
             if current_status != "pending":
                 return {"success": False, "error": f"signal_not_pending:{s.get('status')}", "signal": dict(s)}
+            if s.get('pair_trading') and not s.get('pair_recovery') and getattr(self, '_pair_journal', None) is not None:
+                return {'success': False, 'error': 'legacy_pair_signal_requires_review'}
             if _is_us_option_symbol(str(s.get("symbol", ""))):
                 s["status"] = "failed"
                 s["error"] = "risk_blocked:auto_trader_option_symbol"
@@ -6768,7 +6873,8 @@ class AutoTraderService:
             quantity,
             strategy_info,
             confirmation_token=confirmation_token,
-            idempotency_key=idempotency_key,
+            idempotency_key=signal_id if s.get('pair_recovery') else idempotency_key,
+            **({'pair_recovery': s['pair_recovery']} if s.get('pair_recovery') else {}),
         )
 
         with self._lock:

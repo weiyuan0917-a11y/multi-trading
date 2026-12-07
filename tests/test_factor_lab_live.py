@@ -281,9 +281,10 @@ def test_rebind_blocks_inconsistent_old_market_bindings_without_recovery_marker(
         store.rebind_identity("new", lambda: pytest.fail("must not read broker on inconsistent local state"), owner_id="alice", now=NOW)
 
 
-def test_routes_validate_confirmation_and_use_local_owner(monkeypatch):
+def test_routes_validate_confirmation_and_scope_owner(monkeypatch):
     from api.routers import auto_trader as routes
     calls = []
+    monkeypatch.setattr(routes, "require_entitlement", lambda *args: SimpleNamespace(owner_id="alice", role="owner"))
     monkeypatch.setattr(routes.rt, "auto_trader_factor_lab_live", lambda action, body, **kw: calls.append((action, body, kw)) or {"ok": True})
     app = FastAPI()
     app.include_router(routes.router)
@@ -291,13 +292,13 @@ def test_routes_validate_confirmation_and_use_local_owner(monkeypatch):
         prefix = "/auto-trader/research/factor-lab/live/"
         assert client.post(prefix + "confirm", json={"account_id": "alice-main", "market": "us"}).status_code == 422
         assert client.post(prefix + "preview", json=request()).status_code == 200
-        assert calls[0][2] == {"owner_id": "local"}
+        assert calls[0][2] == {"owner_id": "alice"}
         assert client.post(prefix + "rebind", json={"account_id": "alice-main", "market": "us"}).status_code == 422
         assert client.post(prefix + "rebind", json={"account_id": "alice-main", "market": "us",
             "confirmation": "REBIND_LIVE_FACTOR_CREDENTIALS", "confirmation_token": "test-token"}).status_code == 200
-        assert calls[-1][0] == "rebind" and calls[-1][2] == {"owner_id": "local"}
-        assert client.post(prefix + "pause", json={"account_id": "local-main", "market": "us"},
-                           headers={"X-MT-Local-Owner": "other"}).status_code == 200
+        assert calls[-1][0] == "rebind" and calls[-1][2] == {"owner_id": "alice"}
+        monkeypatch.setattr(routes, "require_entitlement", lambda *args: SimpleNamespace(owner_id="alice", role="viewer"))
+        assert client.post(prefix + "pause", json={"account_id": "alice-main", "market": "us"}).status_code == 403
 
 
 def test_order_status_normalization():
@@ -435,6 +436,10 @@ def test_live_broker_reads_explicit_account_currency_and_pending_history(mocked_
     assert calls["scope"] == [("explicit-account", "alice")]
     assert calls["history"][0]["start_at"].year == 2000
     assert calls["history"][0]["status"]
+    from longbridge.openapi import OrderStatus
+    assert OrderStatus.New in calls["history"][0]["status"]
+    assert OrderStatus.Filled not in calls["history"][0]["status"]
+    assert OrderStatus.Canceled not in calls["history"][0]["status"]
     assert result["available_cash"] == 20000 and result["currency"] == "USD"
     assert result["positions"]["A.US"] == {"quantity": 20, "available_quantity": 20}
     assert result["quotes"]["A.US"] == {"price": 100, "lot_size": 1}
@@ -477,3 +482,29 @@ def test_live_broker_per_order_recheck_never_submits_on_changed_state(mocked_bro
     with pytest.raises(LiveError):
         broker.submit({"symbol": "A.US", "side": side, "quantity": 10, "price": 100, "remark": "FLO-test"})
     assert not calls["submitted"]
+
+
+@pytest.mark.parametrize("failed_stage", ["today_orders", "history_orders", "positions"])
+def test_live_broker_inventory_failure_identifies_safe_query_stage(failed_stage):
+    from api.factor_lab_live_runtime import LiveBroker, BrokerInventoryQueryError
+
+    def fail(_ctx):
+        raise RuntimeError("provider detail is intentionally not exposed")
+
+    main = SimpleNamespace(
+        broker_get_today_orders=(fail if failed_stage == "today_orders" else lambda _: []),
+        broker_get_stock_positions=(fail if failed_stage == "positions" else lambda _: SimpleNamespace(channels=[])),
+    )
+    def history(**_kwargs):
+        if failed_stage == "history_orders":
+            raise RuntimeError("provider detail is intentionally not exposed")
+        return []
+    broker = object.__new__(LiveBroker)
+    broker.m = main
+    broker.tctx = SimpleNamespace(history_orders=history)
+
+    with pytest.raises(BrokerInventoryQueryError) as error:
+        broker.inventory()
+    assert error.value.stage == failed_stage
+    assert error.value.code == "RuntimeError"
+    assert "provider detail" not in str(error.value)

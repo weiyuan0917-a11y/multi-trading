@@ -21,6 +21,7 @@ def test_live_entry_rechecked_while_history_is_reused(monkeypatch):
     monkeypatch.setattr(history, '_utc_now', lambda: now)
     service = object.__new__(auto_trader.AutoTraderService)
     service._lock = RLock()
+    service._account_context_provider = lambda: dict(owner_id='test', broker_provider='longbridge', account_id='sim')
     service._config = {}
     service._pair_history_scores = history.PairHistoryScores()
     service._fetch_bars_for_scan = Mock(return_value=[bar(0), bar(5)])
