@@ -438,6 +438,9 @@ def test_live_broker_reads_explicit_account_currency_and_pending_history(mocked_
     assert calls["history"][0]["status"]
     from longbridge.openapi import OrderStatus
     assert OrderStatus.New in calls["history"][0]["status"]
+    # ``Unknown`` is an SDK sentinel, not a broker queryable order status;
+    # Longbridge rejects the history request with error 13 when it is included.
+    assert OrderStatus.Unknown not in calls["history"][0]["status"]
     assert OrderStatus.Filled not in calls["history"][0]["status"]
     assert OrderStatus.Canceled not in calls["history"][0]["status"]
     assert result["available_cash"] == 20000 and result["currency"] == "USD"

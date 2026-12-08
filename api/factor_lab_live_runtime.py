@@ -115,8 +115,10 @@ class LiveBroker:
         """Read the complete account order/stock inventory without quote or cash calls."""
         from longbridge.openapi import OrderStatus
         today = _inventory_query("today_orders", lambda: list(self.m.broker_get_today_orders(self.tctx)))
+        # OrderStatus.Unknown is an SDK sentinel, not a queryable broker status;
+        # including it makes Longbridge reject history_orders with error 13.
         pending_statuses = [getattr(OrderStatus, name) for name in dir(OrderStatus)
-                            if not name.startswith("_") and status_name(name) not in TERMINAL]
+                            if not name.startswith("_") and status_name(name) not in TERMINAL | {"unknown"}]
         # No implicit 90-day default: include older unfilled GTC orders too.
         history = _inventory_query("history_orders", lambda: list(self.tctx.history_orders(status=pending_statuses,
             start_at=datetime(2000, 1, 1, tzinfo=timezone.utc), end_at=datetime.now(timezone.utc))))
