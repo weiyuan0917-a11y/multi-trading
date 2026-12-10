@@ -22,6 +22,11 @@ from typing import Any, Callable, Literal, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+# Set the Windows backend default before any dependency can initialize OpenBLAS.
+if os.name == "nt":
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
