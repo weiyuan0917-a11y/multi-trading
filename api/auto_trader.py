@@ -5743,6 +5743,8 @@ class AutoTraderService:
         pairs_by_id = {pair.pair_id: pair for pair in pair_configs}
         for row in decision_log:
             pair = pairs_by_id.get(row.get('pair_id'))
+            if pair:
+                row['pair_symbols'] = {'long': pair.long_symbol, 'short': pair.short_symbol}
             if pair and pair.entry_strategy != MTF_RULE and row.get('decision_at'):
                 self._attach_pair_shadow(pair, row, datetime.fromisoformat(row['decision_at']))
         summary = {

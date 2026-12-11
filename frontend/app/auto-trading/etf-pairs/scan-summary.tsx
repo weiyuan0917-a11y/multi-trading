@@ -12,7 +12,7 @@ const checkError:Record<string,string> = {lookup_inconclusive:'未找到唯一�
 const inventoryStage:Record<string,string> = {today_orders:'当日委托查询',history_orders:'历史活动委托查询',positions:'持仓查询',order_data:'委托数据解析',inventory_shape:'回报格式检查',account_context:'账户连接或上下文'};
 const stopEnd:Record<string,string> = {not_submitted:'未提交',filled:'已成交',canceled:'已撤销',cancelled:'已撤销',partialwithdrawal:'部分成交后撤销',rejected:'已拒绝',expired:'已过期'};
 type StopTrace = {symbol:string; trigger:string; stop_state:string; done:number; cancelling:number; error?:string};
-type Decision = {stop_notice?:string;recovery?: {inventory_error?:string;inventory_stage?:string;inventory_error_code?:string;last_inventory_ok?:string;issues?:OrderIssue[];stop?:StopTrace;exit_only?: boolean; checked_at?: string; pending?: boolean; positions?: Record<string,{quantity:number;account_quantity?:number;available_quantity?:number;open_sell_quantity?:number;opened_at?:string}>}; decision_at?: string; controller_reason?: string; entry_strategy?: string; exit_strategy?: string; action?: string; held_symbol?: string; mtf_entry?: ShadowTrace; mtf_shadow?: ShadowTrace; score_details?: ScoreTrace; score_gap?: number; guards?: {market_time?: string; confirmation?: {side?: string; bars?: number; required?: number}}; pair_id?: string; reason?: string; result?: string; state?: string; score_long?: number; score_short?: number; errors?: {long?: string; short?: string}};
+type Decision = {pair_symbols?: {long: string; short: string}; stop_notice?:string;recovery?: {inventory_error?:string;inventory_stage?:string;inventory_error_code?:string;last_inventory_ok?:string;issues?:OrderIssue[];stop?:StopTrace;exit_only?: boolean; checked_at?: string; pending?: boolean; positions?: Record<string,{quantity:number;account_quantity?:number;available_quantity?:number;open_sell_quantity?:number;opened_at?:string}>}; decision_at?: string; controller_reason?: string; entry_strategy?: string; exit_strategy?: string; action?: string; held_symbol?: string; mtf_entry?: ShadowTrace; mtf_shadow?: ShadowTrace; score_details?: ScoreTrace; score_gap?: number; guards?: {market_time?: string; confirmation?: {side?: string; bars?: number; required?: number}}; pair_id?: string; reason?: string; result?: string; state?: string; score_long?: number; score_short?: number; errors?: {long?: string; short?: string}};
 type Scan = {dry_run_mode?: boolean; scan_time?: string; scan_duration_ms?: number; scan_round_market?: string; scan_round_in_day?: number; created_signals?: number; skipped?: unknown; ok?: boolean; reason?: string; pair_trading?: {pair_count?: number; execution_mode?: string; runtime?: Record<string, Runtime>; states?: Record<string,string>}; decision_log?: Decision[]};
 const modes: Record<string,string> = {shadow:'影子观察（不下单）',paper:'模拟交易',manual:'人工确认',small_auto:'小额自动'};
 const markets: Record<string,string> = {us:'美股',hk:'港股',cn:'A 股'};
@@ -40,15 +40,17 @@ export function PairPositions({ pairs, scan }: { pairs: PairMap; scan?: Scan }) 
       const long = pair.long_symbol ?? pair.long;
       const short = pair.short_symbol ?? pair.short;
       const matched = typeof long === 'string' && typeof short === 'string' &&
-        row?.score_details?.long?.symbol === long && row?.score_details?.short?.symbol === short;
+        (row?.pair_symbols ? row.pair_symbols.long === long && row.pair_symbols.short === short :
+          row?.score_details?.long?.symbol === long && row?.score_details?.short?.symbol === short);
       let position = '待核对';
       if (!unavailable && matched && row && !row.reason?.startsWith('positions_unavailable') && !row.recovery?.inventory_error) {
-        if (row.held_symbol === long || row.held_symbol === short) position = `持有 ${row.held_symbol}`;
+        if (row.reason === 'pair_order_unconfirmed') position = '委托待核对';
+        else if (row.held_symbol === long || row.held_symbol === short) position = `持有 ${row.held_symbol}`;
         else if (row.state === 'flat' && !row.held_symbol) position = '空仓';
       }
       return <div key={id} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm">
         <span className="text-slate-300">{String(long || '待配置')} / {String(short || '待配置')}</span>
-        <span className={position === '待核对' ? 'text-amber-300' : 'text-cyan-200'}>{simulated && position !== '待核对' ? `模拟 · ${position}` : position}</span>
+        <span className={position.endsWith('待核对') ? 'text-amber-300' : 'text-cyan-200'}>{simulated && !position.endsWith('待核对') ? `模拟 · ${position}` : position}</span>
       </div>;
     })}
   </section>;

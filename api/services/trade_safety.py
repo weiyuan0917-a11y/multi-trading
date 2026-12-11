@@ -355,10 +355,22 @@ def record_submit_result(order_key: str, response: Any) -> None:
         logging.getLogger(__name__).exception("Order accepted but idempotency result persistence failed; order_id=%s", response_payload.get("order_id"))
 
 
+def is_broker_price_rejection(error: Exception) -> bool:
+    from longbridge.openapi import ErrorKind, OpenApiException
+
+    return (isinstance(error, OpenApiException) and error.kind == ErrorKind.OpenApi
+            and error.code == 602035)
+
+
 def record_submit_error(order_key: str, error: Exception) -> None:
     scope_key, request_key = _SUBMISSION_CONTEXT.pop(order_key, (None, None))
+    rejected = is_broker_price_rejection(error)
+    response = {"error_type": type(error).__name__}
+    if rejected:
+        response["broker_code"] = 602035
     try:
-        _update_persistent_order(scope_key=scope_key, request_key=request_key, status="unknown", response={"error_type": type(error).__name__})
+        _update_persistent_order(scope_key=scope_key, request_key=request_key,
+                                 status="rejected" if rejected else "unknown", response=response)
     except Exception:
         logging.getLogger(__name__).exception("Order submit outcome could not be persisted")
     append_trade_audit(
