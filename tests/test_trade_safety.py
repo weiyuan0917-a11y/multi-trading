@@ -36,6 +36,23 @@ class TestTradeSafety(unittest.TestCase):
             except OSError:
                 pass
 
+    def test_tick_rejection_is_persisted_without_replaying_request(self):
+        import sqlite3
+        from longbridge.openapi import ErrorKind, OpenApiException
+
+        error = OpenApiException(ErrorKind.OpenApi, 602035, None, "invalid tick")
+        self.assertTrue(trade_safety.is_broker_price_rejection(error))
+        self.assertFalse(trade_safety.is_broker_price_rejection(TimeoutError("602035")))
+        with patch.dict(os.environ, {"TRADE_DRY_RUN": "0", "TRADE_KILL_SWITCH": "0"}):
+            args = dict(symbol="SQQQ.US", side="buy", submitted_quantity=20,
+                        order_type="limit", time_in_force="day", client_request_id="test-reject")
+            key, _ = trade_safety.guard_before_submit_order(**args)
+            trade_safety.record_submit_error(key, error)
+            with sqlite3.connect(self._db.name) as db:
+                self.assertEqual(db.execute("SELECT status FROM order_idempotency").fetchone()[0], "rejected")
+            with self.assertRaises(TradeSafetyBlocked):
+                trade_safety.guard_before_submit_order(**args)
+
     def test_kill_switch_blocks_submit(self):
         os.environ["TRADE_KILL_SWITCH"] = "1"
         with self.assertRaises(TradeSafetyBlocked) as ctx:

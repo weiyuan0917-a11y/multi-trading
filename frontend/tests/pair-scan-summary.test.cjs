@@ -2,6 +2,16 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),ts=requir
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const result={};const src=fs.readFileSync(path.join(__dirname,'../app/auto-trading/etf-pairs/scan-summary.tsx'),'utf8');vm.runInNewContext(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText,{exports:result,require});
 const render=(scan)=>renderToStaticMarkup(React.createElement(result.ScanSummary,{scan,pairs:{p:{long_symbol:'TSLL.US',short_symbol:'TSLQ.US'}}})).split('查看原始扫描记录')[0];
+test('position evidence works without strategy scores', () => {
+  const pair = {long_symbol:'SOXL.US',short_symbol:'SOXS.US'};
+  const card = row => renderToStaticMarkup(React.createElement(result.PairPositions, {
+    pairs:{current:pair},scan:{decision_log:[row]}
+  }));
+  const mtf = {pair_id:'current', state:'flat', pair_symbols:{long:pair.long_symbol,short:pair.short_symbol}};
+  assert.match(card(mtf),/空仓/);
+  assert.match(card({...mtf,state:undefined,reason:'pair_order_unconfirmed'}),/委托待核对/);
+  assert.match(card({...mtf,pair_symbols:{long:'TQQQ.US',short:'SQQQ.US'}}),/待核对/);
+});
 test('renders the screenshot summary and identifies older scores',()=>{const v=render({scan_round_market:'us',scan_round_in_day:10,pair_trading:{execution_mode:'small_auto',runtime:{p:{state:'flat',trades_today:0,last_score_long:0.4}}}});for(const text of ['美股','今日第 10 轮','小额自动','空仓','今日交易 0 次','TSLL.US / TSLQ.US','非本轮决策','多头 0.40 / 反向 资料不足'])assert.ok(v.includes(text),text);assert.doesNotMatch(v,/small_auto|last_score_long/);});
 test('research direction is not execution',()=>{const v=render({decision_log:[{pair_id:'p',reason:'long_score_leads',result:'shadow_only',score_long:.7,score_short:0,errors:{short:'error'}}]});assert.match(v,/满足策略开仓条件/);assert.match(v,/影子观察，不下单/);assert.match(v,/反向 资料不足/);assert.doesNotMatch(v,/已成交/);});
 test('explains quote guards and incomplete scans',()=>{assert.match(result.reasonLabel('quote_guard:short_stale'),/反向 ETF报价已过期/);assert.match(render({skipped:true,reason:'scan_already_in_progress'}),/上一轮扫描仍在进行/);});

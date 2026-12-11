@@ -22,6 +22,11 @@ from typing import Any, Callable, Literal, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+# Set the Windows backend default before any dependency can initialize OpenBLAS.
+if os.name == "nt":
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -203,6 +208,7 @@ from api.services.worker_instance_registry import (
     get_worker_instance_registry,
     multi_account_live_workers_enabled,
 )
+from api.routers.finance_calendar import router as finance_calendar_router
 from api.routers import (
     agent_strategy_lab_router,
     audit_router,
@@ -11556,6 +11562,7 @@ app.include_router(notifications_router)
 app.include_router(fees_risk_router)
 app.include_router(market_data_router)
 app.include_router(market_news_router)
+app.include_router(finance_calendar_router)
 app.include_router(options_trade_router)
 app.include_router(qqq_0dte_quote_collector_router)
 app.include_router(qqq_0dte_strategy_router)

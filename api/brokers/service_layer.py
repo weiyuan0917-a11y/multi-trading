@@ -393,3 +393,46 @@ def get_intraday(quote_ctx: Any, symbol: str) -> list[Any]:
 
 def get_watchlist(quote_ctx: Any) -> list[Any]:
     return _adapter_for_context(quote_ctx).get_watchlist(quote_ctx)
+
+
+class PairStopNotSubmitted(ValueError):
+    """Positive evidence that no native order was sent for this stop intent."""
+
+
+def assert_pair_stop_context(ctx, owner, account):
+    """Native conditional orders may never default to the currently selected account."""
+    with _CONTEXT_ADAPTER_LOCK:
+        identity = dict(_CONTEXT_TRADE_IDENTITIES.get(id(ctx)) or {})
+    if (identity.get('owner_id'), identity.get('broker_provider'), identity.get('account_id')) != (owner.lower(), 'longbridge', account):
+        raise PairStopNotSubmitted('pair_stop_context_mismatch')
+
+
+def submit_pair_stop(ctx, *, symbol, qty, trigger, owner, account, key):
+    from decimal import Decimal
+    from longbridge.openapi import OrderType, OrderSide, TimeInForceType, OutsideRTH
+    assert_pair_stop_context(ctx, owner, account)
+    from api.services.trade_safety import TradeSafetyBlocked
+    try:
+        order_key, dry = guard_before_submit_order(symbol=symbol, side='sell', submitted_quantity=qty,
+            order_type='mit', time_in_force='gtc', submitted_price=trigger, source='etf_pair.protection',
+            execution_scope=f'longbridge:{owner}:{account}'.lower(), client_request_id=key)
+    except TradeSafetyBlocked as exc:
+        if exc.reason in {'live_trading_kill_switch_enabled', 'trade_audit_unavailable'}:
+            raise PairStopNotSubmitted(exc.reason) from exc
+        raise
+    if dry is not None:
+        if not getattr(dry, 'idempotent_replay', False):
+            record_submit_result(order_key, dry)
+        return dry
+    mutation = _begin_order_mutation(ctx)
+    try:
+        response = ctx.submit_order(symbol=symbol, order_type=OrderType.MIT, side=OrderSide.Sell,
+            submitted_quantity=Decimal(qty), time_in_force=TimeInForceType.GoodTilCanceled,
+            trigger_price=trigger, outside_rth=OutsideRTH.RTHOnly, remark='mt-' + key)
+    except Exception as exc:
+        record_submit_error(order_key, exc)
+        raise
+    finally:
+        _invalidate_orders_after_mutation(mutation)
+    record_submit_result(order_key, response)
+    return response

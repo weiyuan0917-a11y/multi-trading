@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { localAgentGet as apiGet, localAgentPost as apiPost } from "@/lib/local-agent-api";
 import { PageShell } from "@/components/ui/page-shell";
+import { FeatureLockedPanel } from "@/components/entitlement-guard";
+import { useEntitlements } from "@/lib/use-entitlements";
 import { buildSwrOptions, SWR_INTERVALS } from "@/lib/swr-config";
-import { ActiveScan, type PairScanProgress, ScanSummary, modeLabel, marketLabel, stateLabel, pairName, reasonLabel } from "./scan-summary";
+import { PairOrderReview } from "./pair-order-review";
+import { ActiveScan, type PairScanProgress, ScanSummary, modeLabel, marketLabel, PairPositions, reasonLabel } from "./scan-summary";
 import { PairMarketPanel } from "./pair-market-panel";
 import { PairResearch } from "./pair-research";
 import { AutoTradingTabs } from "../auto-trading-tabs";
@@ -15,7 +18,7 @@ type PairRow = { id: string; market: Market; long_symbol: string; short_symbol: 
 const strategyPeriods = { inherit: "跟随市场设置", "1m": "1 分钟", "5m": "5 分钟", "15m": "15 分钟", "30m": "30 分钟", "1h": "1 小时", "1d": "日线" } as const;
 type PairConfig = {
   strategy_kline: keyof typeof strategyPeriods;
-  enabled: boolean; one_leg_only: boolean; no_overnight: boolean; session_start: string; stop_new_entries: string; force_flat: string;
+  enabled: boolean; one_leg_only: boolean; resume_after_restart: boolean; broker_stop_enabled: boolean; no_overnight: boolean; session_start: string; stop_new_entries: string; force_flat: string;
   min_score: number; min_score_gap: number; neutral_band: number; confirmation_bars: number; cooldown_minutes: number; max_trades_per_day: number;
   max_spread_bps: number; max_quote_age_seconds: number; hard_stop_pct: number; take_profit_pct: number; time_stop_minutes: number;
   entry_strategy: "score_lead" | "trend_confirmed" | "strong_lead" | "soxx_15m_etf_5m_v1"; exit_strategy: "risk_only" | "risk_or_reversal" | "signal_reversal";
@@ -29,7 +32,7 @@ type Status = {
   last_scan_at?: string; last_scan_summary?: any; last_scan_summary_by_market?: Record<string, any>;
 };
 const DEFAULT: PairConfig = {
-  strategy_kline: "inherit", enabled: false, one_leg_only: true, no_overnight: true, session_start: "09:35", stop_new_entries: "15:30", force_flat: "15:55",
+  strategy_kline: "inherit", enabled: false, one_leg_only: true, resume_after_restart: false, broker_stop_enabled: false, no_overnight: true, session_start: "09:35", stop_new_entries: "15:30", force_flat: "15:55",
   min_score: 0.65, min_score_gap: 0.1, neutral_band: 0.05, confirmation_bars: 1, cooldown_minutes: 10, max_trades_per_day: 4,
   max_spread_bps: 20, max_quote_age_seconds: 3, hard_stop_pct: 1.2, take_profit_pct: 1.8, time_stop_minutes: 90,
   entry_strategy: "score_lead", exit_strategy: "risk_or_reversal", execution_mode: "shadow", max_position_value: 1000, max_daily_loss: 100, paper_slippage_bps: 5, pairs: {},
@@ -52,6 +55,7 @@ function asRows(pairs: PairConfig["pairs"]): PairRow[] {
 }
 
 export default function EtfPairsPage() {
+  const entitlements = useEntitlements();
   const [draft, setDraft] = useState<PairConfig>(DEFAULT);
   const [rows, setRows] = useState<PairRow[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -66,7 +70,6 @@ export default function EtfPairsPage() {
     const next = { ...DEFAULT, ...raw, pairs: raw.pairs || {} } as PairConfig;
     setDraft(next); setRows(asRows(next.pairs));
   }, [data, dirty]);
-  const activeStates = useMemo(() => Object.entries(data?.pair_trading?.runtime || data?.pair_trading?.states || {}), [data?.pair_trading?.runtime, data?.pair_trading?.states]);
   function update<K extends keyof PairConfig>(key: K, value: PairConfig[K]) { setDraft((old) => ({ ...old, [key]: value })); setDirty(true); }
   function updateRow(index: number, patch: Partial<PairRow>) { setRows((old) => old.map((r, i) => i === index ? { ...r, ...patch } : r)); setDirty(true); }
   function addRow(sample = false) { setRows((old) => [...old, { id: `pair-${Date.now()}`, market: "us", long_symbol: sample ? "SOXL.US" : "", short_symbol: sample ? "SOXS.US" : "", enabled: true }]); setDirty(true); }
@@ -88,6 +91,7 @@ export default function EtfPairsPage() {
     } catch (e: any) { setMessage(e?.message || "保存失败"); }
     finally { setSaving(false); }
   }
+  if (!entitlements.canUse("stock_auto_trading")) return <><AutoTradingTabs /><PageShell><FeatureLockedPanel feature="stock_auto_trading" plan={entitlements.plan} title="ETF 配对自动交易需要 Premium" /></PageShell></>;
   const workerRunning = Boolean(worker?.running);
   const pairEnabled = Boolean(data?.pair_trading?.enabled ?? data?.pair_trading?.config?.enabled);
   const savedPairs = data?.pair_trading?.config?.pairs ?? data?.config?.pair_trading?.pairs ?? {};
@@ -112,15 +116,16 @@ export default function EtfPairsPage() {
     </section>
     {message && <div className="panel px-4 py-3 text-sm text-cyan-200">{message}</div>}{error && <div className="panel px-4 py-3 text-sm text-amber-200">无法读取自动交易状态，请确认本地服务已启动。</div>}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]"><div className="space-y-4">
-      <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">运行与时段</h2><p className="text-sm text-slate-400">以下三个时间均按配对所在市场计算：美股用美东时间（自动切换夏令时），港股用香港时间，A 股用北京时间。</p><div className="flex flex-wrap gap-x-6 gap-y-3"><Toggle label="启用 ETF 配对策略" checked={draft.enabled} onChange={(v) => update("enabled", v)} /><Toggle label="单腿持仓（不同时持有多空腿）" checked={draft.one_leg_only} onChange={(v) => update("one_leg_only", v)} /><Toggle label="禁止隔夜持仓" checked={draft.no_overnight} onChange={(v) => update("no_overnight", v)} /></div><div className="grid gap-3 sm:grid-cols-3"><Field label="允许开仓" type="time" value={draft.session_start} onChange={(v) => update("session_start", String(v))} /><Field label="停止新开仓" type="time" value={draft.stop_new_entries} onChange={(v) => update("stop_new_entries", String(v))} /><Field label="强制平仓时间" type="time" value={draft.force_flat} onChange={(v) => update("force_flat", String(v))} /></div></section>
+      <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">运行与时段</h2><p className="text-sm text-slate-400">以下三个时间均按配对所在市场计算：美股用美东时间（自动切换夏令时），港股用香港时间，A 股用北京时间。</p><div className="flex flex-wrap gap-x-6 gap-y-3"><Toggle label="启用 ETF 配对策略" checked={draft.enabled} onChange={(v) => update("enabled", v)} /><Toggle label="单腿持仓（不同时持有多空腿）" checked={draft.one_leg_only} onChange={(v) => update("one_leg_only", v)} /><Toggle label="后端重启后恢复上次运行的配对 Worker" checked={draft.resume_after_restart} onChange={(v) => update("resume_after_restart", v)} /><Toggle label="券商托管硬止损（长桥美股，仅常规时段）" checked={draft.broker_stop_enabled === true} onChange={(v) => update("broker_stop_enabled", v)} /><Toggle label="禁止隔夜持仓" checked={draft.no_overnight} onChange={(v) => update("no_overnight", v)} /></div><p className="text-sm text-slate-400">托管止损默认关闭。启用并保存后，小额实盘 Worker 可为已核实的自有持仓挂触价市价卖单。仅在券商确认后生效；盘前、盘后及夜盘不触发，不保证成交价。关闭开关不会撤销已有止损单。</p><div className="grid gap-3 sm:grid-cols-3"><Field label="允许开仓" type="time" value={draft.session_start} onChange={(v) => update("session_start", String(v))} /><Field label="停止新开仓" type="time" value={draft.stop_new_entries} onChange={(v) => update("stop_new_entries", String(v))} /><Field label="强制平仓时间" type="time" value={draft.force_flat} onChange={(v) => update("force_flat", String(v))} /></div></section>
       <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">信号与执行参数</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Field label="最低入场评分（0–1）" value={draft.min_score} min={0} step="0.01" onChange={(v) => update("min_score", Number(v))} /><Field label="多空评分差" value={draft.min_score_gap} min={0} step="0.01" onChange={(v) => update("min_score_gap", Number(v))} /><Field label="中性区间" value={draft.neutral_band} min={0} step="0.01" onChange={(v) => update("neutral_band", Number(v))} /><Field label="确认 K 线数" value={draft.confirmation_bars} min={1} step="1" onChange={(v) => update("confirmation_bars", Number(v))} /><Field label="冷却时间（分钟）" value={draft.cooldown_minutes} min={0} step="1" onChange={(v) => update("cooldown_minutes", Number(v))} /><Field label="每日最多交易次数" value={draft.max_trades_per_day} min={1} step="1" onChange={(v) => update("max_trades_per_day", Number(v))} /><Field label="最大点差（bps）" value={draft.max_spread_bps} min={0} step="1" onChange={(v) => update("max_spread_bps", Number(v))} /><Field label="最大报价延迟（秒）" value={draft.max_quote_age_seconds} min={0} step="0.1" onChange={(v) => update("max_quote_age_seconds", Number(v))} /></div></section>
       <section className="panel space-y-4 p-5"><h2 className="text-lg font-semibold">平仓与风险规则</h2><p className="text-xs text-slate-400">硬止损、止盈、最长持仓时间和收盘强平用于保护仓位。</p><div className="grid gap-3 sm:grid-cols-3"><Field label="硬止损（%）" value={draft.hard_stop_pct} min={0} step="0.1" onChange={(v) => update("hard_stop_pct", Number(v))} /><Field label="止盈（%）" value={draft.take_profit_pct} min={0} step="0.1" onChange={(v) => update("take_profit_pct", Number(v))} /><Field label="最长持仓（分钟）" value={draft.time_stop_minutes} min={1} step="1" onChange={(v) => update("time_stop_minutes", Number(v))} /></div></section>
     </div><aside className="space-y-4">
-      <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">实时状态</h2><div className="grid grid-cols-2 gap-2 text-sm"><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">策略引擎</div><div className="mt-1">{pairEnabled ? "已启用" : "未启用"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">独立后台任务</div><div className="mt-1">{workerRunning ? "运行中" : "已停止"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">执行阶段</div><div className="mt-1">{modeLabel(data?.pair_trading?.config?.execution_mode ?? data?.config?.pair_trading?.execution_mode)}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">活动配对</div><div className="mt-1">{activeStates.length}</div></div></div><div className="flex gap-2"><button className="btn-primary" disabled={workerBusy || workerRunning || !pairEnabled} onClick={() => void controlWorker("start")}>{workerBusy && !workerRunning ? "启动中…" : "启动配对 Worker"}</button><button className="btn-secondary" disabled={workerBusy || !workerRunning} onClick={() => void controlWorker("stop")}>{workerBusy && workerRunning ? "停止中…" : "停止 Worker"}</button></div>{worker?.last_error ? <p className="text-sm text-rose-300">Worker 错误：{reasonLabel(worker.last_error)}</p> : null}<p className="text-xs text-slate-500">扫描间隔：{worker?.scan_interval_seconds ?? 15} 秒；市场：{(worker?.markets || []).map(marketLabel).join(", ") || "—"}</p><div className="rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100">小额自动必须同时满足 auto_execute 与“配对实盘安全开关”。影子/模拟/人工模式不会自行提交实盘订单。</div></section>
-      <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">配对持仓状态</h2>{activeStates.length === 0 ? <p className="text-sm text-slate-400">当前无配对状态数据。</p> : activeStates.map(([id, state]) => <div key={id} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm"><span className="truncate text-slate-300">{pairName(id, savedPairs)}</span><span className="text-cyan-200">{stateLabel(typeof state === "string" ? state : state?.state || state?.position)}</span></div>)}</section>
+      <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">实时状态</h2><div className="grid grid-cols-2 gap-2 text-sm"><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">策略引擎</div><div className="mt-1">{pairEnabled ? "已启用" : "未启用"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">独立后台任务</div><div className="mt-1">{workerRunning ? "运行中" : "已停止"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">执行阶段</div><div className="mt-1">{modeLabel(data?.pair_trading?.config?.execution_mode ?? data?.config?.pair_trading?.execution_mode)}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">活动配对</div><div className="mt-1">{Object.values(savedPairs as PairConfig["pairs"]).filter(pair => pair.enabled !== false).length}</div></div></div><div className="flex gap-2"><button className="btn-primary" disabled={workerBusy || workerRunning || !pairEnabled} onClick={() => void controlWorker("start")}>{workerBusy && !workerRunning ? "启动中…" : "启动配对 Worker"}</button><button className="btn-secondary" disabled={workerBusy || !workerRunning} onClick={() => void controlWorker("stop")}>{workerBusy && workerRunning ? "停止中…" : "停止 Worker"}</button></div>{worker?.last_error ? <p className="text-sm text-rose-300">Worker 错误：{reasonLabel(worker.last_error)}</p> : null}<p className="text-xs text-slate-500">扫描间隔：{worker?.scan_interval_seconds ?? 15} 秒；市场：{(worker?.markets || []).map(marketLabel).join(", ") || "—"}</p><div className="rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100">小额自动必须同时满足 auto_execute 与“配对实盘安全开关”。影子/模拟/人工模式不会自行提交实盘订单。</div></section>
+      <PairPositions pairs={savedPairs} scan={workerError || error ? undefined : scan} />
+      <PairOrderReview decisions={workerError || error ? undefined : scan?.decision_log} onResolved={() => void mutateWorker().catch(() => {})} />
       <section className="panel space-y-3 p-5">
         <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">最近配对扫描</h2><button className="btn-secondary" disabled={checkingWorker} onClick={() => void mutateWorker().catch(() => {})}>{checkingWorker ? "读取中…" : "刷新状态"}</button></div>
-        {workerError && <p role="alert" className="text-sm text-amber-300">无法读取配对 Worker 状态。{scan ? "下方为上次读取的结果。" : "请检查本地后端连接，然后刷新状态。"}</p>}
+        {workerError && <p role="alert" className="text-sm text-amber-300">无法读取配对 Worker 状态。{scan ? "下方为上次读取的结果。" : "请检查本地后端连接或登录状态，然后刷新状态。"}</p>}
         {worker?.last_error && <p className="break-words text-sm text-amber-300">最近任务提示：{reasonLabel(worker.last_error)}</p>}
         {!workerError && worker?.scan_progress && <ActiveScan progress={worker.scan_progress} />}
         {scan && worker?.scan_progress && <p className="text-xs text-slate-400">上次完成的扫描</p>}

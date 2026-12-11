@@ -47,6 +47,8 @@ DEFAULT_PAIR_TRADING_CONFIG: dict[str, Any] = {
     "enabled": False,
     "one_leg_only": True,
     "no_overnight": True,
+    "resume_after_restart": False,
+    "broker_stop_enabled": False,
     "session_start": "09:35",
     "stop_new_entries": "15:30",
     "force_flat": "15:55",
@@ -267,6 +269,8 @@ def normalize_pair_trading_config(raw: Optional[dict[str, Any]]) -> dict[str, An
         out["pairs"] = dict(raw.get("pairs") or {}) if isinstance(raw.get("pairs"), dict) else {}
     out["enabled"] = bool(out.get("enabled", False))
     out["one_leg_only"] = bool(out.get("one_leg_only", True))
+    out["broker_stop_enabled"] = out.get("broker_stop_enabled") is True
+    out["resume_after_restart"] = out.get("resume_after_restart") is True
     out["no_overnight"] = bool(out.get("no_overnight", True))
     out["strategy_kline"] = _choice(out.get("strategy_kline"), {"inherit", "1m", "5m", "15m", "30m", "1h", "1d"}, "inherit")
     out["entry_strategy"] = _choice(out.get("entry_strategy"), ENTRY_STRATEGIES, "score_lead")

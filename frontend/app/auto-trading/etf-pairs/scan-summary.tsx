@@ -7,8 +7,13 @@ type ShadowTrace = {
   direction_end?: string; entry_end?: string; proxy_close?: number; ma20?: number; ma60?: number;
   close?: number; previous_high?: number; entry_ma20?: number; comparison?: string; record?: string;
 };
-type Decision = {decision_at?: string; controller_reason?: string; entry_strategy?: string; exit_strategy?: string; action?: string; held_symbol?: string; mtf_entry?: ShadowTrace; mtf_shadow?: ShadowTrace; score_details?: ScoreTrace; score_gap?: number; guards?: {market_time?: string; confirmation?: {side?: string; bars?: number; required?: number}}; pair_id?: string; reason?: string; result?: string; state?: string; score_long?: number; score_short?: number; errors?: {long?: string; short?: string}};
-type Scan = {scan_time?: string; scan_duration_ms?: number; scan_round_market?: string; scan_round_in_day?: number; created_signals?: number; skipped?: unknown; ok?: boolean; reason?: string; pair_trading?: {pair_count?: number; execution_mode?: string; runtime?: Record<string, Runtime>; states?: Record<string,string>}; decision_log?: Decision[]};
+type OrderIssue = {key:string;symbol:string;oid?:string;error:string;last_ok?:string};
+const checkError:Record<string,string> = {lookup_inconclusive:'未找到唯一匹配订单',identity_mismatch:'订单标的、方向或身份不一致',quantity_mismatch:'回报数量不一致',fill_unverified:'成交明细未核实',order_lookup_failed:'订单或成交明细查询失败'};
+const inventoryStage:Record<string,string> = {today_orders:'当日委托查询',history_orders:'历史活动委托查询',positions:'持仓查询',order_data:'委托数据解析',inventory_shape:'回报格式检查',account_context:'账户连接或上下文'};
+const stopEnd:Record<string,string> = {not_submitted:'未提交',filled:'已成交',canceled:'已撤销',cancelled:'已撤销',partialwithdrawal:'部分成交后撤销',rejected:'已拒绝',expired:'已过期'};
+type StopTrace = {symbol:string; trigger:string; stop_state:string; done:number; cancelling:number; error?:string};
+type Decision = {pair_symbols?: {long: string; short: string}; stop_notice?:string;recovery?: {inventory_error?:string;inventory_stage?:string;inventory_error_code?:string;last_inventory_ok?:string;issues?:OrderIssue[];stop?:StopTrace;exit_only?: boolean; checked_at?: string; pending?: boolean; positions?: Record<string,{quantity:number;account_quantity?:number;available_quantity?:number;open_sell_quantity?:number;opened_at?:string}>}; decision_at?: string; controller_reason?: string; entry_strategy?: string; exit_strategy?: string; action?: string; held_symbol?: string; mtf_entry?: ShadowTrace; mtf_shadow?: ShadowTrace; score_details?: ScoreTrace; score_gap?: number; guards?: {market_time?: string; confirmation?: {side?: string; bars?: number; required?: number}}; pair_id?: string; reason?: string; result?: string; state?: string; score_long?: number; score_short?: number; errors?: {long?: string; short?: string}};
+type Scan = {dry_run_mode?: boolean; scan_time?: string; scan_duration_ms?: number; scan_round_market?: string; scan_round_in_day?: number; created_signals?: number; skipped?: unknown; ok?: boolean; reason?: string; pair_trading?: {pair_count?: number; execution_mode?: string; runtime?: Record<string, Runtime>; states?: Record<string,string>}; decision_log?: Decision[]};
 const modes: Record<string,string> = {shadow:'影子观察（不下单）',paper:'模拟交易',manual:'人工确认',small_auto:'小额自动'};
 const markets: Record<string,string> = {us:'美股',hk:'港股',cn:'A 股'};
 const states: Record<string,string> = {flat:'空仓',long_leg:'持有多头 ETF',short_leg:'持有反向 ETF',kill_switch:'风控暂停',error:'状态异常'};
@@ -16,7 +21,43 @@ export const modeLabel=(v?:string)=>modes[v ?? ''] ?? '执行模式未知';
 export const marketLabel=(v?:string)=>markets[v?.toLowerCase() ?? ''] ?? '市场未知';
 export const stateLabel=(v?:string)=>states[v ?? ''] ?? '持仓状态未知';
 export function pairName(id:string|undefined,pairs:PairMap){const p=id ? pairs[id] : undefined;return p?.long_symbol && p?.short_symbol ? `${p.long_symbol} / ${p.short_symbol}` : id ? `配对 ${id}` : '本轮整体检查';}
+// Controller snapshots can retain removed pair IDs. A position belongs to the
+// pair and symbols that were actually checked in this worker scan.
+export function PairPositions({ pairs, scan }: { pairs: PairMap; scan?: Scan }) {
+  const decisions = Array.isArray(scan?.decision_log) ? scan.decision_log : [];
+  const unavailable = scan?.ok === false || scan?.skipped === true || decisions.some(
+    row => !row.pair_id && row.reason?.startsWith('positions_unavailable')
+  );
+  const mode = scan?.pair_trading?.execution_mode;
+  const simulated = mode === 'paper' || (mode === 'small_auto' && scan?.dry_run_mode === true);
+  const entries = Object.entries(pairs);
+  return <section className="panel space-y-3 p-5">
+    <h2 className="text-lg font-semibold">配对持仓状态</h2>
+    {scan?.scan_time && <p className="text-xs text-slate-400">最近扫描 · {timeLabel(scan.scan_time)}（本地时间）</p>}
+    {entries.length === 0 && <p className="text-sm text-slate-400">当前没有已配置的配对。</p>}
+    {entries.map(([id, pair]) => {
+      const row = decisions.find(item => item.pair_id === id);
+      const long = pair.long_symbol ?? pair.long;
+      const short = pair.short_symbol ?? pair.short;
+      const matched = typeof long === 'string' && typeof short === 'string' &&
+        (row?.pair_symbols ? row.pair_symbols.long === long && row.pair_symbols.short === short :
+          row?.score_details?.long?.symbol === long && row?.score_details?.short?.symbol === short);
+      let position = '待核对';
+      if (!unavailable && matched && row && !row.reason?.startsWith('positions_unavailable') && !row.recovery?.inventory_error) {
+        if (row.reason === 'pair_order_unconfirmed') position = '委托待核对';
+        else if (row.held_symbol === long || row.held_symbol === short) position = `持有 ${row.held_symbol}`;
+        else if (row.state === 'flat' && !row.held_symbol) position = '空仓';
+      }
+      return <div key={id} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm">
+        <span className="text-slate-300">{String(long || '待配置')} / {String(short || '待配置')}</span>
+        <span className={position.endsWith('待核对') ? 'text-amber-300' : 'text-cyan-200'}>{simulated && !position.endsWith('待核对') ? `模拟 · ${position}` : position}</span>
+      </div>;
+    })}
+  </section>;
+}
 const reasons: Record<string,string> = {
+  pair_order_unconfirmed:'正在核对券商订单与成交，已暂停此配对的新委托。', pair_active_order:'券商仍有活动委托，等待订单终态。',
+  pair_position_mismatch:'成交记录与券商持仓或可用数量不一致，请核对后再交易。',pair_external_position:'账户有同代码持仓，缺少对应的配对成交记录，请人工核对。',pair_exit_only:'配对已移除，仅管理原持仓。',
   mtf_unsupported:'此策略仅支持 SOXL / SOXS 或 TQQQ / SQQQ，当前配对不开仓。', mtf_no_entry:'双周期顺势突破尚无有效入场信号。', mtf_stale:'候选信号与当前已收盘 K 线或标的不匹配，已跳过。',
   mtf_confirmation:'突破已出现，等待更多连续收盘的 5 分钟 K 线确认。', mtf_breakout:'方向、突破及确认均已满足。', 'pair_trading:mtf_breakout':'方向、突破及确认均已满足。',
   mtf_already_used:'同一根 5 分钟 K 线已处理，不重复发信号。', mtf_claim_unavailable:'无法安全确认是否已处理该信号，已阻止提交。',
@@ -27,6 +68,8 @@ export function reasonLabel(code?:string){
   if(reasons[code]) return reasons[code];
   const quote=/^quote_guard:(?:(long|short)_)?(missing_price|stale|wide_spread)$/.exec(code);
   if(quote) return `${quote[1]==='long'?'多头 ETF':quote[1]==='short'?'反向 ETF':'持仓 ETF'}${({missing_price:'缺少有效价格',stale:'报价已过期',wide_spread:'买卖价差过大'} as Record<string,string>)[quote[2]]}，本轮不交易。`;
+  if(code === 'pair_stop_wait_terminal') return '等待券商确认止损单终态，未另行提交卖单。';
+  if(code === 'pair_stop_exit_resume') return '已核实止损单终态，继续按剩余持仓平仓。';
   if(code.startsWith('positions_unavailable:')) return '无法确认账户持仓，已暂停交易。';
   if(code.startsWith('opposite_signal_switch_pending:')) return '出现反向信号，策略要求先平仓再考虑换向。';
   if(code.startsWith('guard_block:')) return '未通过交易风控检查。';
@@ -125,6 +168,15 @@ export function ScanSummary({scan,returnedAt,pairs}:{scan:Scan;returnedAt?:strin
       </>}
       {decisions.map((d,i)=>{const rt=d.pair_id ? cfg?.runtime?.[d.pair_id] : undefined;const state=d.state || rt?.state || (d.pair_id && cfg?.states?.[d.pair_id]);const mtfSelected=d.entry_strategy==='soxx_15m_etf_5m_v1';const mtfHeld=mtfSelected && !d.mtf_entry && (state==='long_leg' || state==='short_leg' || d.result==='held' || Boolean(d.held_symbol));return <div key={`${d.pair_id}-${i}`} className="space-y-1 break-words border-t border-slate-800 pt-2">
         <p className="font-semibold">{pairName(d.pair_id,pairs)}{state && ` · ${stateLabel(state)}`}</p>
+        {d.recovery && <div className="text-sm text-slate-300">
+          <p>持仓核对{d.recovery.checked_at && ` · ${new Date(d.recovery.checked_at).toLocaleString()}（本地时间）`}{d.recovery.exit_only && ' · 仅管理退出'}{d.recovery.pending && ' · 等待订单核实'}</p>
+          {d.recovery.inventory_error && <p>账户核对失败 · {inventoryStage[d.recovery.inventory_stage ?? ''] ?? d.recovery.inventory_stage ?? d.recovery.inventory_error}{d.recovery.inventory_error_code && `（${d.recovery.inventory_error_code}）`} · 上次成功：{d.recovery.last_inventory_ok ? new Date(d.recovery.last_inventory_ok).toLocaleString() : '暂无记录'}</p>}
+          {d.recovery.issues?.map(o => <p key={o.key}>逐单核对 · {o.symbol} · {o.oid || '券商单号待确认'} · {checkError[o.error] || '订单状态待核实'} · 上次成功：{o.last_ok ? new Date(o.last_ok).toLocaleString() : '暂无记录'}</p>)}
+          {d.recovery.stop && <p>券商止损 · {d.recovery.stop.symbol} · 触发价 {d.recovery.stop.trigger} · {d.recovery.stop.done ? `已结束（${stopEnd[d.recovery.stop.stop_state] ?? d.recovery.stop.stop_state}）` : d.recovery.stop.error ? '状态不明，请核对券商回报' : d.recovery.stop.cancelling ? '正在核实撤单，不另行卖出' : d.recovery.stop.stop_state === 'working' ? '券商已确认，等待触发' : '尚未核实生效'} · 仅美股常规时段，盘前、盘后及夜盘不触发</p>}
+          {d.stop_notice && <p>{d.stop_notice}</p>}
+          {Object.entries(d.recovery.positions ?? {}).map(([symbol, p]) => <p key={symbol}>{symbol} · 策略 {p.quantity} 股 / 账户 {p.account_quantity ?? '—'} 股 · 可卖 {p.available_quantity ?? '—'} 股 · 已挂卖单 {p.open_sell_quantity ?? '—'} 股{p.opened_at && ` · 原成交 ${new Date(p.opened_at).toLocaleString()}（本地时间）`}</p>)}
+        </div>}
+
         {!(d.mtf_entry?.status === 'outside' && d.reason === 'mtf_no_entry') && <p>{reasonLabel(d.reason)}</p>}
         {d.pair_id && !d.mtf_entry && !mtfSelected && <p>策略分（0–1）：多头 {score(d.score_long,d.errors?.long)} / 反向 {score(d.score_short,d.errors?.short)}</p>}
         {d.pair_id && !d.mtf_entry && !mtfSelected && <EntryBreakdown d={d} />}

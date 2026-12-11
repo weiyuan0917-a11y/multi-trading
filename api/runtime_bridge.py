@@ -7240,17 +7240,27 @@ def trade_submit_order(body: dict[str, Any], owner_id: str | None = None) -> dic
             "gateway_response": gw if isinstance(gw, dict) else {},
         }
         raise m.HTTPException(status_code=503 if unknown else 502, detail=detail)
-    resp = m.broker_submit_stock_order(
-        tctx,
-        symbol=parsed.symbol,
-        order_type="limit" if parsed.price else "market",
-        side=parsed.action,
-        submitted_quantity=int(normalized_qty),
-        time_in_force="day",
-        submitted_price=(None if not parsed.price else m.Decimal(str(parsed.price))),
-        remark=(f"mt-{parsed.client_request_id}"[:64] if parsed.client_request_id else None),
-        client_request_id=parsed.client_request_id,
-    )
+    from api.services.trade_safety import is_broker_price_rejection
+
+    try:
+        resp = m.broker_submit_stock_order(
+            tctx,
+            symbol=parsed.symbol,
+            order_type="limit" if parsed.price else "market",
+            side=parsed.action,
+            submitted_quantity=int(normalized_qty),
+            time_in_force="day",
+            submitted_price=(None if not parsed.price else m.Decimal(str(parsed.price))),
+            remark=(f"mt-{parsed.client_request_id}"[:64] if parsed.client_request_id else None),
+            client_request_id=parsed.client_request_id,
+        )
+    except Exception as exc:
+        if not is_broker_price_rejection(exc):
+            raise
+        raise m.HTTPException(status_code=422, detail={
+            "error": "broker_price_tick_rejected", "message": str(exc),
+            "submission_outcome": "not_submitted", "broker_code": 602035,
+        }) from exc
     out: dict[str, Any] = {"order_id": resp.order_id}
     if qty_adjusted:
         out.update(
