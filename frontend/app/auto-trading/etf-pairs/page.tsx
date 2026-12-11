@@ -7,6 +7,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { FeatureLockedPanel } from "@/components/entitlement-guard";
 import { useEntitlements } from "@/lib/use-entitlements";
 import { buildSwrOptions, SWR_INTERVALS } from "@/lib/swr-config";
+import { PairOrderReview } from "./pair-order-review";
 import { ActiveScan, type PairScanProgress, ScanSummary, modeLabel, marketLabel, PairPositions, reasonLabel } from "./scan-summary";
 import { PairMarketPanel } from "./pair-market-panel";
 import { PairResearch } from "./pair-research";
@@ -121,6 +122,7 @@ export default function EtfPairsPage() {
     </div><aside className="space-y-4">
       <section className="panel space-y-3 p-5"><h2 className="text-lg font-semibold">实时状态</h2><div className="grid grid-cols-2 gap-2 text-sm"><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">策略引擎</div><div className="mt-1">{pairEnabled ? "已启用" : "未启用"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">独立后台任务</div><div className="mt-1">{workerRunning ? "运行中" : "已停止"}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">执行阶段</div><div className="mt-1">{modeLabel(data?.pair_trading?.config?.execution_mode ?? data?.config?.pair_trading?.execution_mode)}</div></div><div className="rounded-lg bg-slate-800/70 p-3"><div className="text-slate-400">活动配对</div><div className="mt-1">{Object.values(savedPairs as PairConfig["pairs"]).filter(pair => pair.enabled !== false).length}</div></div></div><div className="flex gap-2"><button className="btn-primary" disabled={workerBusy || workerRunning || !pairEnabled} onClick={() => void controlWorker("start")}>{workerBusy && !workerRunning ? "启动中…" : "启动配对 Worker"}</button><button className="btn-secondary" disabled={workerBusy || !workerRunning} onClick={() => void controlWorker("stop")}>{workerBusy && workerRunning ? "停止中…" : "停止 Worker"}</button></div>{worker?.last_error ? <p className="text-sm text-rose-300">Worker 错误：{reasonLabel(worker.last_error)}</p> : null}<p className="text-xs text-slate-500">扫描间隔：{worker?.scan_interval_seconds ?? 15} 秒；市场：{(worker?.markets || []).map(marketLabel).join(", ") || "—"}</p><div className="rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100">小额自动必须同时满足 auto_execute 与“配对实盘安全开关”。影子/模拟/人工模式不会自行提交实盘订单。</div></section>
       <PairPositions pairs={savedPairs} scan={workerError || error ? undefined : scan} />
+      <PairOrderReview decisions={workerError || error ? undefined : scan?.decision_log} onResolved={() => void mutateWorker().catch(() => {})} />
       <section className="panel space-y-3 p-5">
         <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">最近配对扫描</h2><button className="btn-secondary" disabled={checkingWorker} onClick={() => void mutateWorker().catch(() => {})}>{checkingWorker ? "读取中…" : "刷新状态"}</button></div>
         {workerError && <p role="alert" className="text-sm text-amber-300">无法读取配对 Worker 状态。{scan ? "下方为上次读取的结果。" : "请检查本地后端连接或登录状态，然后刷新状态。"}</p>}

@@ -5,7 +5,7 @@ import os
 import queue
 from typing import Any, Literal
 
-from fastapi import APIRouter, Body, Header, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 
 from api import runtime_bridge as rt
 from api.services import etf_pair_ai_auth, pair_event_review, pair_market_reference
@@ -1000,3 +1000,32 @@ def auto_trader_research_ab_report() -> dict[str, Any]:
 def auto_trader_research_ab_report_markdown() -> dict[str, Any]:
     return rt.auto_trader_research_ab_report_markdown()
 
+
+@router.post("/auto-trader/pair-worker/review")
+def etf_pair_worker_review(
+    pair_id: str = Body(min_length=1, max_length=200),
+    key: str = Body(min_length=1, max_length=200),
+    order_id: str | None = Body(default=None, max_length=200),
+    worker: dict = Depends(etf_pair_worker_status),
+) -> dict[str, Any]:
+    from api.etf_pair_manual_review import review_order
+    from api.etf_pair_recovery import PairJournal, scope_key
+
+    owner = worker.get("owner_id")
+    context = rt._auto_trader_status_context(owner)
+    if not owner or context.get("owner_id") != owner:
+        raise HTTPException(409, "无法确认当前交易账户，请刷新后重试。")
+    try:
+        return review_order(PairJournal(), scope_key(context), pair_id, key, (order_id or "").strip())
+    except ValueError as exc:
+        messages = {
+            "order_not_found": "当前账户和配对中没有这笔委托。",
+            "missing_rejection_receipt": "未找到这笔委托的明确拒单回报，请填写对应的券商订单号。",
+            "order_still_open": "券商委托尚未结束，请在撤单完成或全部成交后重试。",
+            "identity_mismatch": "券商订单与这笔委托不匹配，请核对订单号。",
+            "quantity_mismatch": "券商订单数量与本地记录不一致。",
+            "fill_unverified": "成交明细尚未核对完整，请稍后重试。",
+        }
+        raise HTTPException(409, messages.get(str(exc), "当前记录无法核实，请刷新后重试。")) from exc
+    except (RuntimeError, OSError, sqlite3.Error) as exc:
+        raise HTTPException(503, "读取券商回报或本地记录失败，请稍后重试。") from exc

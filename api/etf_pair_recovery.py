@@ -49,6 +49,7 @@ class PairJournal:
                 CREATE TABLE IF NOT EXISTS account_checks(scope TEXT, market TEXT, last_ok TEXT NOT NULL, PRIMARY KEY(scope,market));
                 CREATE TABLE IF NOT EXISTS order_checks(key TEXT PRIMARY KEY, attempted TEXT, last_ok TEXT, error TEXT);
                 CREATE TABLE IF NOT EXISTS stops(key TEXT PRIMARY KEY, trigger TEXT NOT NULL, state TEXT NOT NULL, cancelling INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS manual_reviews(key TEXT PRIMARY KEY, checked_at TEXT NOT NULL, outcome TEXT NOT NULL, evidence TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS workers(scope TEXT PRIMARY KEY, desired INTEGER);''')
             yield db
 
@@ -152,9 +153,9 @@ class PairJournal:
         with self.db() as db:
             return [dict(row) for row in db.execute('SELECT i.*,c.last_ok,c.error,s.trigger,s.state AS stop_state,s.cancelling FROM intents i LEFT JOIN order_checks c ON c.key=i.key LEFT JOIN stops s ON s.key=i.key WHERE i.scope=? ORDER BY i.rowid', (scope,))]
 
-    def reconcile(self, scope, orders, detail):
+    def reconcile(self, scope, orders, detail, *, only_key=None, review_evidence=None):
         for row in self.rows(scope):
-            if row['done']:
+            if row['done'] or (only_key is not None and row['key'] != only_key):
                 continue
             now = datetime.now(timezone.utc).isoformat()
             try:
@@ -190,13 +191,15 @@ class PairJournal:
                 # Remote lookup/receipt failures are local to this identity; database failures below are account-wide.
                 error = str(exc) if type(exc) is ValueError and str(exc) in {'lookup_inconclusive','identity_mismatch','quantity_mismatch','fill_unverified'} else 'order_lookup_failed'
                 with self.db() as db:
-                    db.execute('INSERT INTO order_checks(key,attempted,error) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET attempted=excluded.attempted,error=excluded.error', (row['key'],now,error))
+                    db.execute('INSERT INTO order_checks(key,attempted,error) SELECT key,?,? FROM intents WHERE key=? AND done=0 ON CONFLICT(key) DO UPDATE SET attempted=excluded.attempted,error=excluded.error', (now,error,row['key']))
                 continue
             with self.db() as db:
-                db.executemany('INSERT OR IGNORE INTO receipts VALUES(?,?,?,?,?,?)', [(scope,oid,*f) for f in order.get('receipts',[])])
-                changed = db.execute('UPDATE intents SET oid=?,filled=?,price=?,stamp=coalesce(stamp,?),done=? WHERE key=? AND filled<=? AND done=0', (oid,int(filled),price,str(stamp) if filled else None,int(status in TERMINAL),row['key'],int(filled))).rowcount
+                changed = db.execute('UPDATE intents SET oid=?,filled=?,price=?,stamp=coalesce(stamp,?),done=? WHERE key=? AND filled<=? AND done=0 AND (oid IS NULL OR oid=?)', (oid,int(filled),price,str(stamp) if filled else None,int(status in TERMINAL),row['key'],int(filled),oid)).rowcount
                 if changed:
+                    db.executemany('INSERT OR IGNORE INTO receipts VALUES(?,?,?,?,?,?)', [(scope,oid,*f) for f in order.get('receipts',[])])
                     db.execute('INSERT OR REPLACE INTO order_checks VALUES(?,?,?,NULL)', (row['key'],now,now))
+                    if review_evidence:
+                        db.execute('INSERT INTO manual_reviews VALUES(?,?,?,?)', (row['key'],now,status,review_evidence))
                     if stop_state:
                         db.execute('UPDATE stops SET state=? WHERE key=?', (stop_state,row['key']))
 
@@ -223,6 +226,25 @@ class PairJournal:
                 pos['quantity'] -= filled
         return {k:v for k,v in pairs.items() if v['pending'] or any(p['quantity'] for p in v['positions'].values())}
 
+def verified_broker_order(broker, row, order_id=None):
+    order = broker.lookup({'order_id': order_id or row['oid'], 'created_at': row['created_at'], 'remark': 'mt-' + row['key']})
+    if order and order['filled_quantity']:
+        start = datetime.fromisoformat(row['created_at'])
+        fills = broker.tctx.history_executions(symbol=row['symbol'], start_at=start, end_at=datetime.now(timezone.utc))
+        today = broker.tctx.today_executions(order_id=order['order_id'])
+        exact = {str(f.trade_id): f for f in [*fills, *today] if f.trade_id and str(f.order_id) == order['order_id']}
+        if (exact and all(tid and Decimal(str(f.price)) > 0 and Decimal(str(f.quantity)) == int(f.quantity) > 0
+                          for tid, f in exact.items())
+                and sum(Decimal(str(f.quantity)) for f in exact.values()) == order['filled_quantity']):
+            order['avg_fill_price'] = float(sum(Decimal(str(f.price)) * int(f.quantity)
+                                                for f in exact.values()) / order['filled_quantity'])
+            order['receipts'] = [(tid, int(f.quantity), str(f.price), f.trade_done_at.astimezone(timezone.utc).isoformat()) for tid, f in exact.items()]
+            order['filled_at'] = min(f.trade_done_at.astimezone(timezone.utc) for f in exact.values()).isoformat()
+        else:
+            raise ValueError('fill_unverified')
+    return order
+
+
 def broker_snapshot(journal, scope, market, *, broker=None):
     from api import main
     from api.factor_lab_live_runtime import LiveBroker
@@ -245,26 +267,8 @@ def broker_snapshot(journal, scope, market, *, broker=None):
     with journal.db() as db:
         db.execute('INSERT OR REPLACE INTO account_checks VALUES(?,?,?)', (scope,market,checked))
 
-    def lookup(row):
-        order = broker.lookup({'order_id': row['oid'], 'created_at': row['created_at'], 'remark': 'mt-' + row['key']})
-        if order and order['filled_quantity']:
-            start = datetime.fromisoformat(row['created_at'])
-            fills = broker.tctx.history_executions(symbol=row['symbol'], start_at=start, end_at=datetime.now(timezone.utc))
-            today = broker.tctx.today_executions(order_id=order['order_id'])
-            exact = {str(f.trade_id): f for f in [*fills, *today] if f.trade_id and str(f.order_id) == order['order_id']}
-            if (exact and all(tid and Decimal(str(f.price)) > 0 and Decimal(str(f.quantity)) == int(f.quantity) > 0
-                              for tid, f in exact.items())
-                    and sum(Decimal(str(f.quantity)) for f in exact.values()) == order['filled_quantity']):
-                order['avg_fill_price'] = float(sum(Decimal(str(f.price)) * int(f.quantity)
-                                                    for f in exact.values()) / order['filled_quantity'])
-                order['receipts'] = [(tid, int(f.quantity), str(f.price), f.trade_done_at.astimezone(timezone.utc).isoformat()) for tid, f in exact.items()]
-                order['filled_at'] = min(f.trade_done_at.astimezone(timezone.utc) for f in exact.values()).isoformat()
-            else:
-                raise ValueError('fill_unverified')
-        return order
-
     # Lookup also covers terminal orders that disappeared from the active order list.
-    journal.reconcile(scope, [], lookup)
+    journal.reconcile(scope, [], lambda row: verified_broker_order(broker, row))
     snapshot['checked_at'] = checked
     return snapshot, journal.inventory(scope)
 
@@ -315,5 +319,8 @@ def recovery_summary(pair, snapshot, ledger, retired):
         sell_open = sum(o['quantity'] - o['filled_quantity'] for o in snapshot['open_orders'] if o['symbol'] == sym and str(o['side']).lower() == 'sell')
         if owned['quantity'] or account['quantity'] or sell_open:
             positions[sym] = {**owned, 'account_quantity': account['quantity'], 'available_quantity': account['available_quantity'], 'open_sell_quantity': sell_open}
-    issues = [dict(order, pair_id=pid) for pid, rec in ledger.items() for order in rec.get('open_intents', []) if order.get('error') and (pid == pair.pair_id or order['symbol'] in (pair.long_symbol,pair.short_symbol))]
-    return {'positions': positions, 'issues':issues, 'stop':record.get('stop'), 'exit_only': retired, 'checked_at': snapshot.get('checked_at'), 'pending': record.get('pending', False)}
+    open_intents = [
+        dict(order, pair_id=pid) for pid, rec in ledger.items() for order in rec.get('open_intents', [])
+        if pid == pair.pair_id or order['symbol'] in (pair.long_symbol, pair.short_symbol)
+    ]
+    return {'positions': positions, 'issues':[o for o in open_intents if o.get('error')], 'open_intents':open_intents, 'stop':record.get('stop'), 'exit_only': retired, 'checked_at': snapshot.get('checked_at'), 'pending': record.get('pending', False)}
